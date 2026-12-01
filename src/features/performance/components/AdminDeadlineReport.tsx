@@ -29,6 +29,8 @@ import { useRole } from "@/hooks/use-role";
 import type { PmTask } from "@/features/gestao/pm-types";
 import { normalizePmTagStageKey } from "@/features/gestao/utils/normalize-pm-tag-stage";
 import { getPendingAppeal, setPendingAppeal, subscribePendingAppeal } from "@/lib/pending-appeal-store";
+import { scoreMonthFilter } from "../lib/score-month";
+import { dependsOnSubtasks, planOverrides, stageGroupOf, type PointChange } from "../lib/override-group";
 
 type TaskForReport = {
   id: string;
@@ -243,8 +245,7 @@ export function AdminDeadlineReport({
         .from("tasks")
         .select("id,title,due_date,status,completed_at,assigned_user_id,client_id,stage,is_extra_demand,quantity,point_value,late_penalty_value,description,client:clients(name)")
         .is("deleted_at", null)
-        .gte("due_date", start)
-        .lte("due_date", end)
+        .or(scoreMonthFilter(start, end))
         .order("due_date", { ascending: true });
       if (error) throw error;
       return (data ?? []) as any;
@@ -580,49 +581,73 @@ export function AdminDeadlineReport({
     }
   };
 
+  /** Aplica a mudança a todos os marcados na tarefa (mesma etapa) e recalcula os pontos de cada um. */
+  const applyPointChange = async (taskId: string, change: PointChange) => {
+    const target = (tasksQ.data ?? []).find((t) => t.id === taskId);
+    if (!target) throw new Error("Tarefa não encontrada no relatório");
+
+    const group = stageGroupOf(target.description);
+    let rows: TaskForReport[] = [target];
+    if (group) {
+      const { data, error } = await supabase
+        .from("tasks")
+        .select("id,title,due_date,status,completed_at,assigned_user_id,client_id,stage,is_extra_demand,quantity,point_value,late_penalty_value,description")
+        .like("description", `pm:${group.pmTaskId}:%`)
+        .is("deleted_at", null);
+      if (error) throw error;
+      rows = ((data ?? []) as any as TaskForReport[]).filter((t) => stageGroupOf(t.description)?.stageKey === group.stageKey);
+    }
+
+    const stageKey = getReportStageKey(target);
+    const bySubtasks = dependsOnSubtasks(stageKey, scoringConfigMap.get(stageKey)?.uses_quantity);
+    const plan = planOverrides(target, rows, change, {
+      bySubtasks,
+      // por subtarefas vale o que já foi calculado para a pessoa, mesmo que seja zero
+      expectedFor: (row) => (bySubtasks && row.point_value != null ? row.point_value : calcExpectedPoints(row, scoringConfigMap, pmTagsMap)),
+    });
+
+    const removed = plan.filter((p) => p.points === null).map((p) => p.taskId);
+    if (removed.length) {
+      const { error } = await supabase.from("task_deadline_overrides").delete().in("task_id", removed);
+      if (error) throw error;
+    }
+    const saved = plan.filter((p) => p.points !== null);
+    if (saved.length) {
+      const { error } = await supabase
+        .from("task_deadline_overrides")
+        .upsert(
+          saved.map((p) => ({ task_id: p.taskId, override_points: p.points as number, created_by: currentUserId })),
+          { onConflict: "task_id" },
+        );
+      if (error) throw error;
+    }
+
+    const changedIds = new Set(plan.map((p) => p.taskId));
+    const userIds = new Set(rows.filter((r) => changedIds.has(r.id)).map((r) => r.assigned_user_id));
+    getTaskUserIds(target).forEach((id) => userIds.add(id));
+    await Promise.all(
+      Array.from(userIds).map((uid) => supabase.rpc("recompute_metas_prazos", { _user_id: uid, _year: year, _month: month })),
+    );
+    return changedIds.size;
+  };
+
   const setOverrideMut = useMutation({
     mutationFn: async (input: { taskId: string; value: string }) => {
-      if (input.value === "auto") {
-        const { error } = await supabase.from("task_deadline_overrides").delete().eq("task_id", input.taskId);
-        if (error) throw error;
-      } else {
-        const override_points = Number(input.value);
-        if (isNaN(override_points)) throw new Error("Valor inválido");
+      if (input.value === "auto") return applyPointChange(input.taskId, { kind: "auto" });
 
-        const { error } = await supabase
-          .from("task_deadline_overrides")
-          .upsert(
-            {
-              task_id: input.taskId,
-              override_points,
-              created_by: currentUserId,
-            },
-            { onConflict: "task_id" },
-          );
-        if (error) throw error;
-      }
-
-      // Recompute metas_prazos for all assigned users
+      const points = Number(input.value);
+      if (isNaN(points)) throw new Error("Valor inválido");
       const task = (tasksQ.data ?? []).find((t) => t.id === input.taskId);
-      if (task) {
-        const userIds = getTaskUserIds(task);
-        await Promise.all(
-          userIds.map((uid) =>
-            supabase.rpc("recompute_metas_prazos", {
-              _user_id: uid,
-              _year: year,
-              _month: month,
-            }),
-          ),
-        );
-      }
+      const isStagePoints =
+        points !== 0 && points !== -1 && !!task && points === calcExpectedPoints(task, scoringConfigMap, pmTagsMap);
+      return applyPointChange(input.taskId, isStagePoints ? { kind: "expected" } : { kind: "value", points });
     },
-    onSuccess: async () => {
+    onSuccess: async (changed) => {
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["deadline_report_overrides", year, month] }),
         qc.invalidateQueries({ queryKey: ["performance_scores"] }),
       ]);
-      toast.success("Exceção salva");
+      toast.success(changed > 1 ? `Exceção salva para ${changed} pessoas` : "Exceção salva");
     },
     onError: (e: any) => toast.error(e?.message ?? "Erro ao salvar"),
   });
@@ -678,17 +703,8 @@ export function AdminDeadlineReport({
         .eq("id", input.appealId);
       if (error) throw error;
 
-      // If approved, forgive the late penalty by setting override to expected points
-      if (input.decision === "aprovado") {
-        const task = (tasksQ.data ?? []).find((t) => t.id === input.taskId);
-        if (task) {
-          const expected = calcExpectedPoints(task, scoringConfigMap, pmTagsMap);
-          await supabase
-            .from("task_deadline_overrides")
-            .upsert({ task_id: input.taskId, override_points: expected, created_by: currentUserId }, { onConflict: "task_id" });
-          await supabase.rpc("recompute_metas_prazos", { _user_id: input.userId, _year: year, _month: month });
-        }
-      }
+      // Aprovada: perdoa o atraso e dá os pontos da etapa a todos os marcados na tarefa
+      if (input.decision === "aprovado") await applyPointChange(input.taskId, { kind: "expected" });
     },
     onSuccess: async () => {
       await Promise.all([
@@ -709,7 +725,7 @@ export function AdminDeadlineReport({
           <CardHeader>
             <CardTitle>Relatório — Entregas no prazo x atrasadas</CardTitle>
             <CardDescription>
-              Mês do prazo • Admin pode marcar exceções por tarefa (forçar pontuação da etapa / 0 / -1) para ajustar Metas/Prazos
+              Mesmo mês dos pontos do Painel • Admin pode marcar exceções por tarefa (forçar pontuação da etapa / 0 / -1) para ajustar Metas/Prazos
             </CardDescription>
           </CardHeader>
           <CardContent>

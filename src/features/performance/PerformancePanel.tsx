@@ -27,6 +27,7 @@ import { AnnualShowcasePanel } from "@/features/performance/components/AnnualSho
 import { AnnualDashboard } from "@/features/performance/components/AnnualDashboard";
 
 import { useNow } from "@/hooks/use-now";
+import { scoreMonthOf } from "./lib/score-month";
  
  function initials(name: string) {
    return name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
@@ -93,20 +94,16 @@ const TOTAL_POINTS = 27;
       try {
         const { data } = await supabase
           .from("tasks")
-          .select("due_date")
+          .select("due_date, reference_month" as "*")
           .ilike("description", `pm:${pmTaskId}:%`)
           .is("deleted_at", null)
           .order("due_date", { ascending: false })
           .limit(1)
           .maybeSingle();
-        if (data?.due_date) {
-          const [yStr, mStr] = data.due_date.split("-");
-          const y = Number(yStr);
-          const m = Number(mStr);
-          if (y && m) {
-            setReportYear(y);
-            setReportMonth(m);
-          }
+        const target = data ? scoreMonthOf(data) : null;
+        if (target) {
+          setReportYear(target.year);
+          setReportMonth(target.month);
         }
       } catch { /* noop */ }
     };
