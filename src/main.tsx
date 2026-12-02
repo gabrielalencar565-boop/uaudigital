@@ -3,6 +3,22 @@ import { toast } from "sonner";
 import { friendlyError } from "./lib/friendly-error";
 import App from "./App.tsx";
 import "./index.css";
+import { thumbnailFallbackUrl } from "./lib/storage-image-url";
+
+// Rede de segurança das miniaturas diretas: se uma não carregar (arquivo ausente ou resposta ruim guardada no cache da CDN),
+// a imagem tenta uma única vez o caminho antigo, com o encolhimento do Supabase, em vez de ficar quebrada.
+window.addEventListener(
+  "error",
+  (event) => {
+    const el = event.target;
+    if (!(el instanceof HTMLImageElement) || el.dataset.thumbFallback) return;
+    const fallback = thumbnailFallbackUrl(el.currentSrc || el.src);
+    if (!fallback) return;
+    el.dataset.thumbFallback = "1";
+    el.src = fallback;
+  },
+  true,
+);
 
 // Defensive hardening against DOM-mangling extensions (ex.: Google Translate).
 // Goal: prevent full app crashes/white screens by keeping root stable.

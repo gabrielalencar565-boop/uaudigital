@@ -12,11 +12,25 @@
 const STORAGE_PUBLIC_SEGMENT = "/storage/v1/object/public/";
 const STORAGE_RENDER_SEGMENT = "/storage/v1/render/image/public/";
 
-export function toStorageRenderUrl(rawUrl: string | null | undefined): string | undefined {
+// Miniaturas que o próprio sistema gera ao enviar uma imagem (JPEG de 480 px, uns 15 KB; ver uploadImageThumbnail).
+// Já nascem pequenas: pedir ao Supabase para "encolhê-las" de novo não muda nada na imagem e é cobrado por imagem
+// diferente (Storage Image Transformations), então elas vão direto, pelo endereço normal do arquivo.
+const THUMBNAILS_SEGMENT = `${STORAGE_PUBLIC_SEGMENT}pm-attachments/thumbnails/`;
+
+export const isStoredThumbnailUrl = (url: string) => url.includes(THUMBNAILS_SEGMENT);
+
+/** Caminho de antes (com encolhimento do Supabase) para uma miniatura direta que não carregou. Só vale para miniaturas. */
+export function thumbnailFallbackUrl(rawUrl: string): string | null {
+  if (!isStoredThumbnailUrl(rawUrl)) return null;
+  return toStorageRenderUrl(rawUrl, { forceRender: true }) ?? null;
+}
+
+export function toStorageRenderUrl(rawUrl: string | null | undefined, opts: { forceRender?: boolean } = {}): string | undefined {
   if (!rawUrl) return undefined;
   const trimmed = rawUrl.trim();
   if (!trimmed) return undefined;
   if (!trimmed.includes(STORAGE_PUBLIC_SEGMENT)) return trimmed;
+  if (!opts.forceRender && isStoredThumbnailUrl(trimmed)) return trimmed;
 
   try {
     const parsed = new URL(trimmed);
