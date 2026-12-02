@@ -1948,10 +1948,15 @@ function TaskContentView({ task, parentTask, childTasks, childTasksLoading, atta
 
     // For mixed children, skip snapshot-based routing — just move to alteração with per-child assignees
     if (hasMixedChildren) {
+      // Alteração do Planejamento: os posts de Design/Vídeo ainda não foram para ninguém, então ficam com quem planejou
+      // (antes iam para as pessoas de Design e Vídeo, que não têm nada a ver com a alteração do plano).
+      const planAssignee = isPautaReview
+        ? await findActualPreviousAssignee(originId, "planejamento", "planejamento", previousStageAssignee ?? null)
+        : previousStageAssignee;
       const updates: any = {
         id: task.id,
         stage_current: "alteracoes" as any,
-        assignee_id: previousStageAssignee ?? null,
+        assignee_id: (isPautaReview ? planAssignee : previousStageAssignee) ?? null,
         watchers: previousStageWatchers,
         due_date: newAltDueDate,
         // Planejamento has mixed Design/Vídeo children, but the parent must stay PLAN
@@ -1964,6 +1969,18 @@ function TaskContentView({ task, parentTask, childTasks, childTasksLoading, atta
 
       for (const child of childTasks) {
         const childPt = child.post_type ?? "design";
+        if (isPautaReview) {
+          updateTask.mutate({
+            id: child.id,
+            stage_current: "alteracoes" as any,
+            assignee_id: planAssignee ?? null,
+            watchers: previousStageWatchers,
+            due_date: newAltDueDate,
+            post_type: childPt,
+            alteration_origin: "planejamento",
+          } as any);
+          continue;
+        }
         const childStage = childPt === "video" ? "edicao_videos" : "design";
         const childAssignee = await findActualPreviousAssignee(
           originId,
