@@ -27,6 +27,21 @@ function readDimensions(file: Blob): Promise<{ width: number; height: number } |
   });
 }
 
+/** Lê o tamanho direto do arquivo, sem decodificar: serve para vídeos que o player do navegador não abre
+ * (ex.: HEVC de iPhone em alguns computadores com Windows). Já considera a rotação gravada no arquivo. */
+export async function readContainerDimensions(file: Blob): Promise<{ width: number; height: number } | null> {
+  try {
+    const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
+    const track = await input.getPrimaryVideoTrack();
+    if (!track) return null;
+    const width = await track.getDisplayWidth();
+    const height = await track.getDisplayHeight();
+    return width && height ? { width, height } : null;
+  } catch {
+    return null;
+  }
+}
+
 export function canTryFastTranscode(): boolean {
   return typeof VideoEncoder !== "undefined" && typeof VideoDecoder !== "undefined";
 }

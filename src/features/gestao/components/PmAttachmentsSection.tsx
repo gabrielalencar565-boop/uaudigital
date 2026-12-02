@@ -20,7 +20,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { addGlobalUpload, updateGlobalUpload, removeGlobalUpload } from "@/lib/upload-tray-store";
 import { AvatarCropDialog } from "@/features/meu-painel/components/AvatarCropDialog";
 import { FEED_FORMAT, VERTICAL_FORMAT, type InstagramFormat } from "@/features/calendario/calendar-types";
-import { fastTranscodeVideo } from "@/lib/fast-video-transcode";
+import { fastTranscodeVideo, readContainerDimensions } from "@/lib/fast-video-transcode";
 
 import { copyToLinkedTasks, deleteSameFileRows, storagePathStillUsed, type AttachmentRowLike } from "../lib/attachment-sync";
 
@@ -267,12 +267,14 @@ const FIT_FALLBACK_WIDTHS = [1080, 720];
  * the browser can't read or re-encode the file — callers must NOT fall back to the original, since that is exactly
  * what would be published with bars. */
 export async function fitVideoToFormat(file: File, format: InstagramFormat, onProgress?: (pct: number) => void): Promise<File> {
-  const dims = await probeVideoDimensions(file);
+  const playableDims = await probeVideoDimensions(file);
+  // o navegador não abre o vídeo (ex.: HEVC de iPhone): lê o tamanho no arquivo e converte para H.264 mesmo assim
+  const dims = playableDims ?? (await readContainerDimensions(file));
   if (!dims) {
     throw new Error(`Não consegui ler este vídeo no navegador para ajustá-lo a ${format.width}x${format.height}. Exporte em MP4 (H.264) e tente de novo.`);
   }
   const sameAspect = Math.abs(dims.width / dims.height - format.aspect) <= 0.01;
-  if (sameAspect && dims.width <= format.width) {
+  if (playableDims && sameAspect && dims.width <= format.width) {
     onProgress?.(100);
     return file;
   }
@@ -303,7 +305,7 @@ export async function fitVideoToFormat(file: File, format: InstagramFormat, onPr
     ffmpeg.on("progress", onFfmpegProgress);
     try {
       await ffmpeg.writeFile(inputName, await fetchFile(file));
-      await runFfmpeg(ffmpeg, [
+      const exitCode = await runFfmpeg(ffmpeg, [
         "-i", inputName,
         "-vf", `crop=${cropW}:${cropH},scale=${outW}:${outH}:flags=lanczos,setsar=1,format=yuv420p`,
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
@@ -312,6 +314,8 @@ export async function fitVideoToFormat(file: File, format: InstagramFormat, onPr
         "-movflags", "+faststart",
         outputName,
       ]);
+      // sem isto, uma conversão que falhou no meio poderia subir um vídeo cortado
+      if (exitCode !== 0) throw new Error(`ffmpeg terminou com código ${exitCode}`);
       const data = (await ffmpeg.readFile(outputName)) as Uint8Array;
       onProgress?.(100);
       return new File([new Blob([data], { type: "video/mp4" })], `${file.name.replace(/\.[^.]+$/, "")}.mp4`, { type: "video/mp4" });
