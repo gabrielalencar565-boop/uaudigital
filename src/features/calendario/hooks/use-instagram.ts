@@ -60,12 +60,12 @@ async function resolveFunctionError(error: unknown): Promise<string> {
 
 export function useConnectInstagram() {
   return useMutation({
-    mutationFn: async ({ clientId }: { clientId: string }) => {
+    mutationFn: async ({ clientId, withChat }: { clientId: string; withChat?: boolean }) => {
       // "start_ig_login" is the direct Instagram Login flow (Instagram API with Instagram
       // Login) — no Facebook Page involved. Accounts connected via the older Facebook-Page
       // flow keep working unchanged; only new connections use this from now on.
       const { data, error } = await supabase.functions.invoke("instagram-connect", {
-        body: { action: "start_ig_login", client_id: clientId },
+        body: { action: "start_ig_login", client_id: clientId, ...(withChat ? { with_chat: true } : {}) },
       });
       if (error) throw new Error(await resolveFunctionError(error));
       if (data?.error) throw new Error(data.error);

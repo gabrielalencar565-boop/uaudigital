@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
 import { ArrowLeft, CircleHelp, ListTree, Network, Trash2, X } from "lucide-react";
-import { useInstagramConnections } from "@/features/calendario/hooks/use-instagram";
+import { useConnectInstagram, useInstagramConnections } from "@/features/calendario/hooks/use-instagram";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -36,6 +36,7 @@ export function IgAutomationEditor({ id, onBack }: { id: string; onBack: () => v
   const funnel = useIgFunnel(id).data;
   const conns = useInstagramConnections().data ?? [];
   const del = useDeleteIgAutomation();
+  const connect = useConnectInstagram();
   const auto = autos.data?.find((a) => a.id === id);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [kwInput, setKwInput] = useState("");
@@ -95,6 +96,8 @@ export function IgAutomationEditor({ id, onBack }: { id: string; onBack: () => v
   );
   const actionButtons = (
     <>
+      <Button size="sm" variant="outline" disabled={dirty || connect.isPending} title={dirty ? "Salve antes de reconectar." : "Reconecta o Instagram deste cliente pedindo a permissão de comentários e mensagens."}
+        onClick={() => connect.mutate({ clientId: auto.client_id, withChat: true }, { onSuccess: (url) => { window.location.href = url; } })}>Conectar mensagens</Button>
       <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmDelete(true)}><Trash2 className="h-4 w-4" /></Button>
       <Button size="sm" variant="outline" disabled={!dirty || update.isPending} onClick={() => save()}>Salvar</Button>
       <Button size="sm" className={auto.active ? "" : "bg-blue-600 text-white hover:bg-blue-700"} variant={auto.active ? "outline" : "default"} disabled={update.isPending} onClick={() => save({ active: !auto.active })}>{auto.active ? "Pausar" : "Ativar"}</Button>

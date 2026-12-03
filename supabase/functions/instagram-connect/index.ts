@@ -29,6 +29,9 @@ const IG_LOGIN_REDIRECT_URI = Deno.env.get("INSTAGRAM_LOGIN_OAUTH_REDIRECT_URI")
 // não consegue autorizar as métricas (a pessoa escolhe "Conectar sem métricas" quando o Instagram recusa).
 const IG_LOGIN_OAUTH_SCOPES_PUBLISH = "instagram_business_basic,instagram_business_content_publish";
 const IG_LOGIN_OAUTH_SCOPES_FULL = `${IG_LOGIN_OAUTH_SCOPES_PUBLISH},instagram_business_manage_insights`;
+// UauChat (automações de comentário → direct): só quem pede `with_chat` autoriza também comentários e mensagens.
+const IG_LOGIN_OAUTH_SCOPES_CHAT = `${IG_LOGIN_OAUTH_SCOPES_FULL},instagram_business_manage_comments,instagram_business_manage_messages`;
+const IG_CHAT_WEBHOOK_FIELDS = "comments,messages,messaging_postbacks";
 
 // Names/set confirmed against this app's own "Permissões e recursos" page (App Dashboard →
 // Casos de uso → API do Instagram → Permissões e recursos), the source of truth for exact
@@ -368,7 +371,7 @@ async function handleSelectPage(admin: ReturnType<typeof createClient>, body: { 
 
 // ── Instagram API with Instagram Login — direct connection, no Facebook Page involved ──
 
-async function handleStartIgLogin(admin: ReturnType<typeof createClient>, userId: string, body: { client_id?: string; with_metrics?: boolean }, agencyId: string | null) {
+async function handleStartIgLogin(admin: ReturnType<typeof createClient>, userId: string, body: { client_id?: string; with_metrics?: boolean; with_chat?: boolean }, agencyId: string | null) {
   const clientId = body.client_id;
   if (!clientId) return json({ error: "client_id is required" }, 400);
 
@@ -386,7 +389,7 @@ async function handleStartIgLogin(admin: ReturnType<typeof createClient>, userId
   url.searchParams.set("client_id", IG_LOGIN_APP_ID);
   url.searchParams.set("redirect_uri", IG_LOGIN_REDIRECT_URI);
   url.searchParams.set("state", state);
-  url.searchParams.set("scope", body.with_metrics === false ? IG_LOGIN_OAUTH_SCOPES_PUBLISH : IG_LOGIN_OAUTH_SCOPES_FULL);
+  url.searchParams.set("scope", body.with_chat ? IG_LOGIN_OAUTH_SCOPES_CHAT : body.with_metrics === false ? IG_LOGIN_OAUTH_SCOPES_PUBLISH : IG_LOGIN_OAUTH_SCOPES_FULL);
   url.searchParams.set("response_type", "code");
 
   return json({ url: url.toString() });
@@ -484,6 +487,22 @@ async function handleCallbackIgLogin(admin: ReturnType<typeof createClient>, bod
         { error: "essa conta do Instagram já está conectada a outro cliente — desconecte-a antes de reatribuir" },
         422,
       );
+    }
+
+    // Se a pessoa autorizou comentários e mensagens (UauChat), assina a conta nos webhooks do app.
+    // Best-effort: um erro aqui não derruba a conexão, só fica no log.
+    const grantedScopes = String(shortLived.permissions ?? tokenJson.permissions ?? "");
+    if (grantedScopes.includes("instagram_business_manage_comments") && grantedScopes.includes("instagram_business_manage_messages")) {
+      try {
+        const subUrl = new URL(`https://graph.instagram.com/${GRAPH_VERSION}/${igUserId}/subscribed_apps`);
+        subUrl.searchParams.set("subscribed_fields", IG_CHAT_WEBHOOK_FIELDS);
+        subUrl.searchParams.set("access_token", longLived.access_token);
+        const subRes = await fetch(subUrl.toString(), { method: "POST" });
+        const sub = await subRes.json();
+        console.log("ig_login webhook subscribe:", subRes.status, JSON.stringify(sub?.error ?? sub));
+      } catch (e) {
+        console.error("ig_login webhook subscribe failed:", e instanceof Error ? e.message : String(e));
+      }
     }
 
     return await finalizeConnection(admin, clientId, {
