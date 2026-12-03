@@ -3,7 +3,7 @@ import {
   Home, ClipboardList, Eye, DollarSign,
   CalendarDays, PieChart, Workflow,
   Target, Trophy, Users, Receipt, FileSpreadsheet,
-  ArrowRightLeft, TrendingUp, Settings, Briefcase, Ellipsis, CircleHelp, ChevronRight,
+  ArrowRightLeft, TrendingUp, Settings, Briefcase, Ellipsis, CircleHelp, ChevronRight, Instagram,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -107,6 +107,7 @@ export function MobileBottomNav({ tab, onTabChange, isAdmin, canSeeFinanceiro, c
 
   const moreItems: { key: MainTab; label: string; hint?: string; icon: React.ComponentType<any>; show: boolean }[] = [
     { key: "comercial", label: "Comercial", icon: Briefcase, show: !!showComercial },
+    { key: "instagram_automacoes", label: "UauChat", icon: Instagram, show: !!isAdmin },
     { key: "financeiro", label: "Financeiro", icon: DollarSign, show: !!showFinanceiro },
     { key: "ajuda", label: "Ajuda", icon: CircleHelp, show: true },
     { key: "configuracoes", label: "Configurações", icon: Settings, show: !!isAdmin },

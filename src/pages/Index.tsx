@@ -38,6 +38,7 @@ const FinLancamentosTab = lazy(() => import("@/features/financeiro/components/Fi
 const GestaoPanel = lazy(() => import("@/features/gestao/GestaoPanel").then((m) => ({ default: m.GestaoPanel })));
 const ProjetosPanel = lazy(() => import("@/features/projetos/ProjetosPanel").then((m) => ({ default: m.ProjetosPanel })));
 const ConversasPanel = lazy(() => import("@/features/conversas/ConversasPanel").then((m) => ({ default: m.ConversasPanel })));
+const InstagramAutomacoesPanel = lazy(() => import("@/features/instagram-automacoes/InstagramAutomacoesPanel").then((m) => ({ default: m.InstagramAutomacoesPanel })));
 const ComercialPanel = lazy(() => import("@/features/comercial/ComercialPanel").then((m) => ({ default: m.ComercialPanel })));
 const ClientesPanel = lazy(() => import("@/features/clientes/ClientesPanel").then((m) => ({ default: m.ClientesPanel })));
 const AjudaPanel = lazy(() => import("@/features/ajuda/AjudaPanel").then((m) => ({ default: m.AjudaPanel })));
@@ -345,6 +346,7 @@ const Index = () => {
       );
     if (tab === "conversas" && isAdmin) return <ConversasPanel />;
     if (tab === "comercial" && canSeeComercial) return <ComercialPanel />;
+    if (tab === "instagram_automacoes" && isAdmin) return <InstagramAutomacoesPanel />;
     // Cronograma e Resultados viraram seções dentro de Clientes — links antigos caem lá.
     if (tab === "resultados" || tab === "calendario_publicacao") return <Navigate to="/clientes" replace />;
     if (tab === "clientes") {
