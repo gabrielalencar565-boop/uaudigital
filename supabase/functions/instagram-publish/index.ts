@@ -102,6 +102,101 @@ function collaboratorParams(publication: { collaborators?: string[] | null }): R
   return names.length > 0 ? { collaborators: JSON.stringify(names) } : {};
 }
 
+// ── Proporção das imagens do feed ──
+// O Instagram NÃO recorta: uma página fora da proporção das outras sai com faixas pretas nas laterais (aconteceu num carrossel cuja 3ª foto era 3:4).
+// Antes de criar os contêineres lemos só o cabeçalho de cada imagem (PNG, JPEG ou WebP) para saber largura e altura, sem baixar o arquivo inteiro.
+// Se não der para ler (rede, formato estranho), a checagem é ignorada — ela só barra um erro certo, nunca trava uma publicação por dúvida.
+function parseImageSize(b: Uint8Array): { w: number; h: number } | null {
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (b.length >= 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return { w: dv.getUint32(16), h: dv.getUint32(20) };
+  if (b.length > 4 && b[0] === 0xff && b[1] === 0xd8) {
+    let orientation = 1;
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m === 0xff) { i++; continue; }
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+        const h = (b[i + 5] << 8) | b[i + 6];
+        const w = (b[i + 7] << 8) | b[i + 8];
+        return orientation >= 5 && orientation <= 8 ? { w: h, h: w } : { w, h };
+      }
+      const len = (b[i + 2] << 8) | b[i + 3];
+      // APP1 "Exif": a orientação 5–8 troca largura e altura na tela
+      if (m === 0xe1 && b[i + 4] === 0x45 && b[i + 5] === 0x78 && b[i + 6] === 0x69 && b[i + 7] === 0x66 && i + 4 + len <= b.length) {
+        const t = i + 10;
+        const little = b[t] === 0x49;
+        const u16 = (o: number) => (little ? b[t + o] | (b[t + o + 1] << 8) : (b[t + o] << 8) | b[t + o + 1]);
+        const u32 = (o: number) => (little ? (b[t + o] | (b[t + o + 1] << 8) | (b[t + o + 2] << 16) | (b[t + o + 3] << 24)) >>> 0 : ((b[t + o] << 24) | (b[t + o + 1] << 16) | (b[t + o + 2] << 8) | b[t + o + 3]) >>> 0);
+        const ifd = u32(4);
+        const n = u16(ifd);
+        for (let k = 0; k < n && t + ifd + 2 + k * 12 + 10 < b.length; k++) {
+          if (u16(ifd + 2 + k * 12) === 0x0112) orientation = u16(ifd + 2 + k * 12 + 8);
+        }
+      }
+      i += 2 + len;
+    }
+    return null;
+  }
+  if (b.length > 30 && b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45) {
+    const chunk = String.fromCharCode(b[12], b[13], b[14], b[15]);
+    if (chunk === "VP8X") return { w: (b[24] | (b[25] << 8) | (b[26] << 16)) + 1, h: (b[27] | (b[28] << 8) | (b[29] << 16)) + 1 };
+    if (chunk === "VP8 ") return { w: (b[26] | (b[27] << 8)) & 0x3fff, h: (b[28] | (b[29] << 8)) & 0x3fff };
+    if (chunk === "VP8L") {
+      const bits = b[21] | (b[22] << 8) | (b[23] << 16) | (b[24] << 24);
+      return { w: (bits & 0x3fff) + 1, h: ((bits >>> 14) & 0x3fff) + 1 };
+    }
+  }
+  return null;
+}
+
+async function readImageSize(url: string): Promise<{ w: number; h: number } | null> {
+  try {
+    const res = await fetchWithTimeout(url, { headers: { Range: "bytes=0-65535" } }, 15_000);
+    if (!res.ok || !res.body) return null;
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (total < 65536) {
+      const { done, value } = await reader.read();
+      if (done || !value) break;
+      chunks.push(value);
+      total += value.length;
+    }
+    await reader.cancel().catch(() => {});
+    const buf = new Uint8Array(total);
+    let o = 0;
+    for (const c of chunks) { buf.set(c, o); o += c.length; }
+    return parseImageSize(buf);
+  } catch {
+    return null;
+  }
+}
+
+// Carrossel: toda página precisa ter a proporção da primeira. Post/Foto: dentro do que o feed aceita (4:5 até 1.91:1).
+async function assertFeedImageRatios(contentType: string, media: MediaItem[]) {
+  if (contentType !== "carrossel" && contentType !== "post" && contentType !== "foto") return;
+  const sizes = await Promise.all(media.map((m) => (m.type?.startsWith("video/") ? Promise.resolve(null) : readImageSize(m.url))));
+  const fmt = (s: { w: number; h: number }) => `${s.w}×${s.h}`;
+  if (contentType === "carrossel") {
+    const first = sizes.find((s) => s);
+    if (!first) return;
+    const base = first.w / first.h;
+    for (let i = 0; i < sizes.length; i++) {
+      const s = sizes[i];
+      if (!s) continue;
+      if (Math.abs(s.w / s.h - base) / base > 0.015) {
+        throw new Error(`A página ${i + 1} do carrossel está em ${fmt(s)}, em outra proporção que as demais (${fmt(first)}); o Instagram colocaria faixas pretas. Reenquadre a imagem em 1080×1350 (4:5) e publique de novo.`);
+      }
+    }
+    return;
+  }
+  const s = sizes[0];
+  if (s && (s.w / s.h < 0.79 || s.w / s.h > 1.92)) {
+    throw new Error(`A imagem está em ${fmt(s)}, fora do que o feed do Instagram aceita (de 4:5 a 1.91:1). Reenquadre em 1080×1350 (4:5) e publique de novo.`);
+  }
+}
+
 async function fetchMediaForTask(admin: ReturnType<typeof createClient>, taskId: string): Promise<MediaItem[]> {
   // Only "final" content is client-facing/publishable — production materials
   // (category "material") are internal working files, same rule as the calendar's own
@@ -197,6 +292,7 @@ async function publishToInstagram(admin: ReturnType<typeof createClient>, public
 
     const media = await fetchMediaForTask(admin, publication.task_id);
     if (media.length === 0) throw new Error("nenhum anexo final encontrado para publicar");
+    await assertFeedImageRatios(publication.content_type as string, media);
 
     let creationId: string;
 
