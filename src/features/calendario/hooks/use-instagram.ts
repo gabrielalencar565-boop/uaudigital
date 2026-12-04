@@ -122,7 +122,12 @@ export function usePublishToInstagram() {
       const { data, error } = await supabase.functions.invoke("instagram-publish", {
         body: { action: "publish_one", publication_id: publicationId },
       });
-      if (error) throw error;
+      if (error) {
+        // O invoke só devolve "non-2xx status code"; o motivo de verdade vem no corpo da resposta (ex.: página do carrossel fora do 4:5).
+        const body = await (error as { context?: Response }).context?.json?.().catch(() => null);
+        if (body?.error) throw new Error(String(body.error));
+        throw error;
+      }
       if (data?.error && !data?.success) throw new Error(data.error);
       return { ...data, calendarId };
     },

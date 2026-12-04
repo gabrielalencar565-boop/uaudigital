@@ -27,6 +27,7 @@ import { useCoverCandidates, useRemoveCalendarPublication, useRestorePublication
 import { useUploadPmAttachment, useUploadPmAttachmentResumable } from "@/features/gestao/hooks/use-pm-data";
 import { downscaleVideoWithFallback, fitVideoToFormat, renderVideoPoster } from "@/features/gestao/components/PmAttachmentsSection";
 import { useInstagramConnections, usePublishToInstagram } from "../hooks/use-instagram";
+import { useAutoFitFeedImages } from "../hooks/use-auto-fit-feed-images";
 import { PmImageViewer } from "@/features/gestao/components/PmImageViewer";
 import { stageLabel } from "@/features/gestao/pm-constants";
 
@@ -111,6 +112,8 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
   const [videoDims, setVideoDims] = useState<{ w: number; h: number } | null>(null);
   // vídeo que este navegador não consegue tocar (ex.: iPhone em HEVC em computador antigo): em vez de tela preta, avisa e deixa baixar
   const [videoErroUrl, setVideoErroUrl] = useState<string | null>(null);
+  // foto fora do 4:5 (entrou por importação, por exemplo) é recortada sozinha: o Instagram deixaria faixas pretas
+  useAutoFitFeedImages(publication, media, uploadCover.isPending || !!videoUpload || !!batchProgress || !!feedCropSrc);
   const frameVideoRef = useRef<HTMLVideoElement>(null);
   const timeListRef = useRef<HTMLDivElement>(null);
   const timeButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());

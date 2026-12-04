@@ -68,7 +68,7 @@ export function IgAutomationEditor({ id, onBack }: { id: string; onBack: () => v
     setKwInput("");
   };
 
-  const save = (extra?: Partial<IgAutomation>) => {
+  const save = (extra?: Partial<IgAutomation>, after?: () => void) => {
     const patch: Partial<IgAutomation> = {
       ...draft,
       ...extra,
@@ -82,7 +82,14 @@ export function IgAutomationEditor({ id, onBack }: { id: string; onBack: () => v
       toast.error(extra?.active ? "Complete palavra-chave, mensagem do direct e link antes de ativar." : "Automação ativa precisa de palavra-chave, mensagem do direct e link. Pause antes de esvaziar.");
       return;
     }
-    update.mutate({ id, patch }, { onSuccess: () => { setDraft(null); toast.success(extra?.active === true ? "Automação ativada" : extra?.active === false ? "Automação pausada" : "Salvo"); } });
+    update.mutate({ id, patch }, { onSuccess: () => { setDraft(null); if (after) after(); else toast.success(extra?.active === true ? "Automação ativada" : extra?.active === false ? "Automação pausada" : "Salvo"); } });
+  };
+
+  // alterações sem salvar são salvas antes de sair para o Instagram, senão se perderiam no redirecionamento
+  const goConnect = () => {
+    const go = () => connect.mutate({ clientId: auto.client_id, withChat: true }, { onSuccess: (url) => { window.location.href = url; } });
+    if (dirty) save(undefined, go);
+    else go();
   };
 
   const liveBadge = auto.active
@@ -96,8 +103,8 @@ export function IgAutomationEditor({ id, onBack }: { id: string; onBack: () => v
   );
   const actionButtons = (
     <>
-      <Button size="sm" variant="outline" disabled={dirty || connect.isPending} title={dirty ? "Salve antes de reconectar." : "Reconecta o Instagram deste cliente pedindo a permissão de comentários e mensagens."}
-        onClick={() => connect.mutate({ clientId: auto.client_id, withChat: true }, { onSuccess: (url) => { window.location.href = url; } })}>Conectar mensagens</Button>
+      <Button size="sm" variant="outline" disabled={connect.isPending || update.isPending} title="Reconecta o Instagram deste cliente pedindo a permissão de comentários e mensagens. O que estiver sem salvar é salvo antes."
+        onClick={goConnect}>Conectar mensagens</Button>
       <Button variant="ghost" size="sm" className="text-destructive" onClick={() => setConfirmDelete(true)}><Trash2 className="h-4 w-4" /></Button>
       <Button size="sm" variant="outline" disabled={!dirty || update.isPending} onClick={() => save()}>Salvar</Button>
       <Button size="sm" className={auto.active ? "" : "bg-blue-600 text-white hover:bg-blue-700"} variant={auto.active ? "outline" : "default"} disabled={update.isPending} onClick={() => save({ active: !auto.active })}>{auto.active ? "Pausar" : "Ativar"}</Button>
