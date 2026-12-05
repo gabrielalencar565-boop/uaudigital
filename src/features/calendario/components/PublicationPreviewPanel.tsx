@@ -864,7 +864,7 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
                               dragOverImageIndex === idx && dragImageIndex !== idx ? "border-primary" : "border-transparent",
                             )}
                           >
-                            {img.url ? <img src={img.url} alt="" className="pointer-events-none h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-muted"><Film className="h-5 w-5 text-muted-foreground" /></span>}
+                            {img.url ? <img src={img.url} alt="" className="pointer-events-none h-full w-full object-cover" /> : img.videoUrl ? <video src={`${img.videoUrl}#t=0.1`} preload="metadata" muted playsInline className="pointer-events-none h-full w-full object-cover" /> : <span className="flex h-full w-full items-center justify-center bg-muted"><Film className="h-5 w-5 text-muted-foreground" /></span>}
                             {img.videoUrl && (
                               <span className="pointer-events-none absolute bottom-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-white"><Play className="h-2.5 w-2.5 fill-white" /></span>
                             )}
@@ -874,7 +874,7 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
                           </div>
                         </HoverCardTrigger>
                         <HoverCardContent side="top" className="w-auto overflow-hidden rounded-md p-0">
-                          {img.url && <img src={img.url} alt="" className="max-h-80 max-w-80 object-contain" />}
+                          {img.url ? <img src={img.url} alt="" className="max-h-80 max-w-80 object-contain" /> : img.videoUrl ? <video src={`${img.videoUrl}#t=0.1`} preload="metadata" muted playsInline className="max-h-80 max-w-80 object-contain" /> : null}
                         </HoverCardContent>
                       </HoverCard>
                     ))}
