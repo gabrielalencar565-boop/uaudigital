@@ -160,7 +160,7 @@ const VIEW_OPTIONS = [
   { value: "feed" as const, label: "Feed", icon: Grid3x3 },
 ];
 
-function DraggablePublication({ publication, images, onClick, isCapa, alert = false, selecting = false, selected = false, moved = false }: { publication: CalendarPublication; images?: string[]; onClick: () => void; isCapa?: boolean; alert?: AlertMode; selecting?: boolean; selected?: boolean; moved?: boolean }) {
+function DraggablePublication({ publication, images, videoFallback, onClick, isCapa, alert = false, selecting = false, selected = false, moved = false }: { publication: CalendarPublication; images?: string[]; videoFallback?: string | null; onClick: () => void; isCapa?: boolean; alert?: AlertMode; selecting?: boolean; selected?: boolean; moved?: boolean }) {
   const { setNodeRef, listeners, attributes, setActivatorNodeRef, transform, isDragging } = useDraggable({
     id: publication.id,
     data: { publication },
@@ -172,6 +172,7 @@ function DraggablePublication({ publication, images, onClick, isCapa, alert = fa
       <PublicationCard
         publication={publication}
         images={images}
+        videoFallback={videoFallback}
         onClick={onClick}
         dragHandleProps={selecting ? undefined : { listeners, attributes, setActivatorNodeRef }}
         isDragging={isDragging}
@@ -748,6 +749,8 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
     return map;
   }, [allRelevantPublications, mediaByTask]);
   const imagesFor = (p: CalendarPublication) => imagesByPub.get(p.id) ?? [];
+  // vídeo sem foto de capa: o cartão mostra o primeiro quadro do próprio vídeo em vez de um ícone vazio
+  const videoFallbackFor = (p: CalendarPublication) => (imagesFor(p).length === 0 ? (mediaByTask.get(p.task_id) ?? []).find((m) => m.type?.startsWith("video/"))?.url ?? null : null);
 
   // Applies the per-client stat-card filter (empty set = no filter, matches everything).
   const statusFilteredPublications = useMemo(() => {
@@ -1543,7 +1546,7 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
                 ) : (
                   unscheduled.map((p) => (
                     <div key={p.id} className="w-28">
-                      <DraggablePublication publication={p} images={imagesFor(p)} onClick={() => openPub(p.id)} isCapa={isCapaTask(p.task_id)} alert={alertModeFor(p)} selecting={selectMode} selected={bulkIds.has(p.id)} />
+                      <DraggablePublication publication={p} images={imagesFor(p)} videoFallback={videoFallbackFor(p)} onClick={() => openPub(p.id)} isCapa={isCapaTask(p.task_id)} alert={alertModeFor(p)} selecting={selectMode} selected={bulkIds.has(p.id)} />
                     </div>
                   ))
                 );
@@ -1608,7 +1611,7 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
                           <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2">
                             {dayPubs.map((p) => (
                               <div key={p.id} className="w-28">
-                                <DraggablePublication publication={p} images={imagesFor(p)} onClick={() => openPub(p.id)} isCapa={isCapaTask(p.task_id)} alert={alertModeFor(p)} selecting={selectMode} selected={bulkIds.has(p.id)} />
+                                <DraggablePublication publication={p} images={imagesFor(p)} videoFallback={videoFallbackFor(p)} onClick={() => openPub(p.id)} isCapa={isCapaTask(p.task_id)} alert={alertModeFor(p)} selecting={selectMode} selected={bulkIds.has(p.id)} />
                               </div>
                             ))}
                           </div>
@@ -1665,7 +1668,7 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
                             )}
                           </div>
                           {dayPubs.map((p) => (
-                            <DraggablePublication key={p.id} publication={p} images={imagesFor(p)} onClick={() => openPub(p.id)} isCapa={isCapaTask(p.task_id)} alert={alertModeFor(p)} selecting={selectMode} selected={bulkIds.has(p.id)} moved={!!activeFeedDraft[p.id]} />
+                            <DraggablePublication key={p.id} publication={p} images={imagesFor(p)} videoFallback={videoFallbackFor(p)} onClick={() => openPub(p.id)} isCapa={isCapaTask(p.task_id)} alert={alertModeFor(p)} selecting={selectMode} selected={bulkIds.has(p.id)} moved={!!activeFeedDraft[p.id]} />
                           ))}
                         </DropZone>
                       );
