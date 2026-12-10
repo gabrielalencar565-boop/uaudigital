@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, ChevronDown, Trash2, UserRoundCog } from "lucide-react";
+import { ArrowRight, Trash2, UserRoundCog } from "lucide-react";
 import { endOfMonth, format, parseISO } from "date-fns";
 import { toast } from "sonner";
 
@@ -85,13 +85,11 @@ export function ClientSubstitutions({ clientId, clientName }: { clientId: string
   }, [subsQ.data, clientId, today]);
 
   const [editing, setEditing] = useState<Person | null>(null);
-  const [picking, setPicking] = useState(false);
   const [substitute, setSubstitute] = useState("");
   const [from, setFrom] = useState(today);
   const [until, setUntil] = useState(format(endOfMonth(new Date()), "yyyy-MM-dd"));
 
   const openFor = (p: Person) => {
-    setPicking(false);
     setEditing(p);
     setSubstitute("");
     setFrom(today);
@@ -129,73 +127,40 @@ export function ClientSubstitutions({ clientId, clientName }: { clientId: string
         </p>
       ) : (
         <>
-          {/* barrinha: fotos empilhadas da equipe; ao abrir, cada foto escolhe quem vai ser substituída */}
-          <button
-            type="button"
-            onClick={() => setPicking((v) => !v)}
-            aria-expanded={picking}
-            className={cn(
-              "flex items-center gap-2 rounded-full border py-1 pl-1 pr-3 text-xs text-muted-foreground transition hover:bg-accent/30",
-              picking ? "border-primary/50" : "border-border/60",
-            )}
-          >
-            <span className="flex -space-x-2">
-              {owners.slice(0, 5).map(({ person }) => (
-                <PersonAvatar key={person.user_id} p={person} className="h-6 w-6 ring-2 ring-card" />
-              ))}
-            </span>
-            {owners.length} {owners.length === 1 ? "pessoa" : "pessoas"}
-            {isAdmin && <span className="text-foreground">· Substituir alguém</span>}
-            <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", picking && "rotate-180")} />
-          </button>
-
-          {picking && (
-            <div className="flex flex-wrap gap-1.5">
-              {owners.map(({ person, stages }) => (
+          {/* fotos lado a lado; quem está coberta fica apagada, com a foto de quem cobre por cima */}
+          <div className="flex flex-wrap gap-1">
+            {owners.map(({ person, stages }) => {
+              const subs = subsByUser.get(person.user_id) ?? [];
+              const current = subs[0];
+              const sub = current ? people.get(current.substitute_user_id) : undefined;
+              const active = !!current && current.start_date <= today;
+              const subName = sub?.display_name.split(" ")[0] ?? "—";
+              return (
                 <button
                   key={person.user_id}
                   type="button"
                   disabled={!isAdmin}
                   onClick={() => openFor(person)}
-                  title={isAdmin ? `Substituir ${person.display_name} (${stages.join(" · ")})` : stages.join(" · ")}
-                  className="flex items-center gap-1.5 rounded-full bg-muted/60 py-0.5 pl-0.5 pr-2.5 text-xs transition enabled:hover:bg-primary/15 disabled:cursor-default"
+                  title={isAdmin ? `${person.display_name}: ${stages.join(" · ")}. Clique para substituir ou encerrar.` : stages.join(" · ")}
+                  className="flex w-[76px] flex-col items-center gap-1 rounded-xl px-1 py-1.5 text-center transition enabled:hover:bg-accent/40 disabled:cursor-default"
                 >
-                  <PersonAvatar p={person} className="h-6 w-6" />
-                  <span className="font-medium">{person.display_name.split(" ")[0]}</span>
-                  <span className="max-w-[140px] truncate text-[10px] text-muted-foreground">{stages.join(" · ")}</span>
+                  <span className="relative">
+                    <PersonAvatar p={person} className={cn("h-9 w-9", current && "opacity-35")} />
+                    {current && <PersonAvatar p={sub} className="absolute -bottom-1 -right-2 h-6 w-6 ring-2 ring-card" />}
+                  </span>
+                  <span className={cn("w-full truncate text-[11px] font-medium", current && (active ? "text-amber-500" : "text-muted-foreground"))}>
+                    {person.display_name.split(" ")[0]}
+                  </span>
+                  <span className="w-full truncate text-[10px] text-muted-foreground">
+                    {current
+                      ? active ? `${subName} até ${br(current.end_date)}` : `${subName} a partir de ${br(current.start_date)}`
+                      : stages[0]}
+                  </span>
                 </button>
-              ))}
-            </div>
-          )}
-
-          {owners.flatMap(({ person }) => (subsByUser.get(person.user_id) ?? []).map((s) => {
-            const sub = people.get(s.substitute_user_id);
-            const active = s.start_date <= today;
-            return (
-              <div key={s.id} className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs", active ? "bg-amber-500/10" : "bg-muted/50")}>
-                <PersonAvatar p={person} className="h-5 w-5 opacity-60" />
-                <span className="text-muted-foreground line-through">{person.display_name.split(" ")[0]}</span>
-                <ArrowRight className="h-3 w-3 text-muted-foreground" />
-                <PersonAvatar p={sub} className="h-5 w-5" />
-                <span className="min-w-0 flex-1 truncate font-medium">{sub?.display_name ?? "Pessoa removida"}</span>
-                <span className={cn("shrink-0", active ? "text-amber-500" : "text-muted-foreground")}>
-                  {active ? `até ${br(s.end_date)}` : `${br(s.start_date)} a ${br(s.end_date)}`}
-                </span>
-                {isAdmin && (
-                  <button
-                    type="button"
-                    className="shrink-0 rounded p-0.5 text-muted-foreground transition hover:text-destructive"
-                    title="Encerrar substituição"
-                    aria-label="Encerrar substituição"
-                    disabled={remove.isPending}
-                    onClick={() => remove.mutate(s.id, { onSuccess: () => toast.success("Substituição encerrada.") })}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            );
-          }))}
+              );
+            })}
+          </div>
+          {isAdmin && <p className="text-[11px] text-muted-foreground">Clique numa foto para substituir ou encerrar.</p>}
         </>
       )}
       {!isAdmin && <p className="text-xs text-muted-foreground">Só administradores criam substituições.</p>}
@@ -209,6 +174,30 @@ export function ClientSubstitutions({ clientId, clientName }: { clientId: string
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            {editing && (subsByUser.get(editing.user_id) ?? []).map((cur) => {
+              const sub = people.get(cur.substitute_user_id);
+              const active = cur.start_date <= today;
+              return (
+                <div key={cur.id} className={cn("flex items-center gap-2 rounded-lg px-2 py-1.5 text-xs", active ? "bg-amber-500/10" : "bg-muted/50")}>
+                  <span className="text-muted-foreground line-through">{editing.display_name.split(" ")[0]}</span>
+                  <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                  <PersonAvatar p={sub} className="h-5 w-5" />
+                  <span className="min-w-0 flex-1 truncate font-medium">{sub?.display_name ?? "Pessoa removida"}</span>
+                  <span className={cn("shrink-0", active ? "text-amber-500" : "text-muted-foreground")}>
+                    {active ? `até ${br(cur.end_date)}` : `${br(cur.start_date)} a ${br(cur.end_date)}`}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-6 gap-1 px-2 text-[11px] text-muted-foreground hover:text-destructive"
+                    disabled={remove.isPending}
+                    onClick={() => remove.mutate(cur.id, { onSuccess: () => { toast.success("Substituição encerrada."); setEditing(null); } })}
+                  >
+                    <Trash2 className="h-3 w-3" /> Encerrar
+                  </Button>
+                </div>
+              );
+            })}
             <div className="space-y-1.5">
               <p className="text-xs font-medium text-muted-foreground">Substituta</p>
               <Select value={substitute} onValueChange={setSubstitute}>
