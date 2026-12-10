@@ -59,6 +59,8 @@ const STATUS_PILL: Record<CalendarPublication["status"], { label: string; classN
 interface Props {
   publication: CalendarPublication;
   images?: string[];
+  /** vídeo sem foto de capa: usa o primeiro quadro dele como miniatura */
+  videoFallback?: string | null;
   onClick: () => void;
   dragHandleProps?: { listeners?: any; attributes?: any; setActivatorNodeRef?: (el: HTMLElement | null) => void };
   isDragging?: boolean;
@@ -68,7 +70,7 @@ interface Props {
   isCapa?: boolean;
 }
 
-export function PublicationCard({ publication, images, onClick, dragHandleProps, isDragging, isCapa }: Props) {
+export function PublicationCard({ publication, images, videoFallback, onClick, dragHandleProps, isDragging, isCapa }: Props) {
   const Icon = isCapa ? Bookmark : CONTENT_TYPE_ICON[publication.content_type];
   const label = isCapa ? "Capa" : publicationTypeLabel(publication);
   const statusPill = STATUS_PILL[publication.status];
@@ -121,6 +123,8 @@ export function PublicationCard({ publication, images, onClick, dragHandleProps,
                 <img key={i} src={url} alt="" loading="lazy" decoding="async" className={cn("h-full w-full shrink-0", hasMultiple ? "object-contain" : "object-cover")} />
               ))}
             </div>
+          ) : videoFallback ? (
+            <video src={`${videoFallback}#t=0.1`} preload="metadata" muted playsInline className="pointer-events-none h-full w-full object-cover" />
           ) : (
             <span className="flex h-full w-full items-center justify-center bg-muted">
               <Icon className="h-6 w-6 text-muted-foreground" />
