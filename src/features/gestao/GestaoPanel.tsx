@@ -8,7 +8,7 @@ import { PM_STAGES } from "./pm-constants";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Clock, Plus, Search, LayoutGrid, CalendarDays, FolderOpen, Settings2, CheckCircle2, FileSpreadsheet, Trash2, FileText, Users, ChevronLeft, ChevronRight, ChevronDown, CalendarRange, Cake, Star, Calendar, TriangleAlert, PanelRightOpen, ArrowLeft, Flag, MoreHorizontal } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { addDays, addMonths, differenceInCalendarDays, subMonths, endOfMonth, format, startOfMonth, startOfWeek } from "date-fns";
+import { addDays, addMonths, differenceInCalendarDays, subMonths, endOfMonth, format, parseISO, startOfMonth, startOfWeek } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -690,6 +690,35 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
     return out;
   }, [cursor]);
 
+  // Tarefas com início antes da entrega viram uma barra contínua na grade do mês.
+  // Por dia, a lista de faixas da semana (tarefa ou vazio), para a barra seguir na mesma altura.
+  const spanTasks = useMemo(
+    () => filteredTasks.filter((t) => t.start_date && t.due_date && t.start_date < t.due_date),
+    [filteredTasks]
+  );
+  const spanIds = useMemo(() => new Set(spanTasks.map((t) => t.id)), [spanTasks]);
+  const spanLanes = useMemo(() => {
+    const byDay = new Map<string, (PmTask | null)[]>();
+    for (let w = 0; w < days.length; w += 7) {
+      const keys = days.slice(w, w + 7).map((d) => format(d, "yyyy-MM-dd"));
+      const ws = keys[0], we = keys[keys.length - 1];
+      const segs = spanTasks
+        .filter((t) => t.start_date! <= we && t.due_date! >= ws)
+        .map((t) => ({ t, a: keys.indexOf(t.start_date! < ws ? ws : t.start_date!), b: keys.indexOf(t.due_date! > we ? we : t.due_date!) }))
+        .sort((x, y) => x.a - y.a || (y.b - y.a) - (x.b - x.a));
+      const laneEnd: number[] = [];
+      const cols: (PmTask | null)[][] = keys.map(() => []);
+      for (const sg of segs) {
+        let lane = laneEnd.findIndex((end) => end < sg.a);
+        if (lane === -1) { lane = laneEnd.length; laneEnd.push(-1); }
+        laneEnd[lane] = sg.b;
+        for (let c = sg.a; c <= sg.b; c++) cols[c][lane] = sg.t;
+      }
+      keys.forEach((k, c) => byDay.set(k, Array.from({ length: laneEnd.length }, (_, i) => cols[c][i] ?? null)));
+    }
+    return byDay;
+  }, [days, spanTasks]);
+
   const weekStart = useMemo(() => startOfWeek(cursor, { weekStartsOn: 0 }), [cursor]);
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart]);
 
@@ -1333,10 +1362,12 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
             )}
           </div>
           <div className="grid grid-cols-7 gap-2">
-            {days.map((d) => {
+            {days.map((d, idx) => {
               const key = format(d, "yyyy-MM-dd");
               const inMonth = d.getMonth() === cursor.getMonth();
-              const dayTasks = tasksByDay.get(key) ?? [];
+              const dayTasks = (tasksByDay.get(key) ?? []).filter((t) => !spanIds.has(t.id));
+              const lanes = spanLanes.get(key) ?? [];
+              const col = idx % 7;
               const isToday = key === todayKey;
               const doneCountMonth = dayTasks.filter((t) => t.status_global === "concluido").length;
               const allDoneMonth = dayTasks.length > 0 && doneCountMonth === dayTasks.length && !hasActiveFilter;
@@ -1367,7 +1398,9 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
                     isToday && "border-primary/50 ring-2 ring-primary/15 bg-primary/5",
                     !isToday && inMonth && dayHasOverdue(key) && "border-destructive/50 border-2",
                     diaD && "border-primary border-[1.5px]"
-                  )}>
+                  )}
+                  // a coluna da esquerda fica por cima, para o nome da barra passar por cima dos dias seguintes
+                  style={{ zIndex: 7 - col }}>
                   {diaD ? (
                     // Dia D: topo preenchido em roxo, com o nome configurado e a contagem
                     <div className={cn("-mx-2.5 -mt-2.5 mb-2 rounded-t-[14px] bg-primary px-2.5 py-2 text-primary-foreground", diaD.past && "opacity-70")}>
@@ -1406,6 +1439,69 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
                       </button>
                     )}
                   </div>
+                  )}
+                  {lanes.length > 0 && (
+                    <div className="mb-1.5 space-y-1.5">
+                      {lanes.map((t, i) => {
+                        if (!t) return <div key={i} className="h-11" />;
+                        const first = key === t.start_date;
+                        // o card inteiro fica no primeiro dia (ou no domingo, se veio da semana anterior); os outros dias só guardam o espaço
+                        if (!first && col !== 0) return <div key={t.id} className="h-11" />;
+                        let rest = 1;
+                        while (col + rest < 7 && spanLanes.get(format(days[idx + rest], "yyyy-MM-dd"))?.[i] === t) rest++;
+                        const endsHere = format(days[idx + rest - 1], "yyyy-MM-dd") === t.due_date;
+                        const isDone = t.status_global === "concluido" || t.stage_current === "entrega";
+                        const badge = getStageBadge(t);
+                        const assignees = getTaskAssignees(t);
+                        const main = assignees[0];
+                        const clientName = clientsMap[t.client_id] ?? "—";
+                        const period = `${format(parseISO(t.start_date!), "dd/MM")} → ${format(parseISO(t.due_date!), "dd/MM")}`;
+                        return (
+                          <div
+                            key={t.id}
+                            role="button"
+                            tabIndex={0}
+                            title={`${gridTaskName(t)} · ${period}`}
+                            onClick={() => onTaskClick(t)}
+                            onKeyDown={(e) => { if (e.key === "Enter") onTaskClick(t); }}
+                            // largura de "rest" colunas: cada coluna soma 30px (respiro + borda dos dois lados + espaço entre dias)
+                            style={{
+                              width: `calc(${rest} * (100% + 30px) - 30px + ${first ? 0 : 12}px + ${endsHere ? 0 : 12}px)`,
+                              marginLeft: first ? 0 : -12,
+                            }}
+                            className={cn(
+                              "relative flex h-11 cursor-pointer items-center gap-2 border border-border/30 bg-card px-2 shadow-[0_1px_3px_0_hsl(var(--foreground)/0.06)] transition hover:border-primary/40",
+                              first ? "rounded-l-xl" : "border-l-0",
+                              endsHere ? "rounded-r-xl" : "border-r-0",
+                              highlightOverdue && isOverdue(t) && "border-red-400",
+                            )}
+                          >
+                            <div className={cn("inline-flex h-5 shrink-0 items-center rounded-md px-2 text-[9px] font-bold tracking-wide text-white", badge.bg)} style={badge.style}>
+                              {badge.abbr}
+                            </div>
+                            <div className="flex shrink-0 -space-x-1.5">
+                              {assignees.slice(0, 2).map((m) => (
+                                <UserAvatar key={m.id} avatarUrl={m.avatar} name={m.name} loading={!avatarsPrimed && !!m.avatar}
+                                  className="h-7 w-7 ring-2 ring-background" fallbackClassName="text-[8px] font-bold bg-primary/10 text-primary" />
+                              ))}
+                              {assignees.length === 0 && <div className="h-7 w-7 rounded-full bg-muted ring-2 ring-background" />}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-xs font-semibold leading-4">{assignees.length === 1 && main ? main.name.split(" ")[0] : clientName}</p>
+                              <p className="truncate text-[11px] leading-3 text-muted-foreground/60">
+                                {assignees.length === 1 && main ? `${clientName} · ` : ""}<span className="font-medium text-primary">até {format(parseISO(t.due_date!), "dd/MM")}</span>
+                              </p>
+                            </div>
+                            <div className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full", isDone ? "bg-success text-success-foreground" : "border border-muted-foreground/25")} title={isDone ? "Concluído" : "Pendente"}>
+                              {isDone && <CheckCircle2 className="h-3.5 w-3.5" />}
+                            </div>
+                            <button type="button" className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition hover:bg-destructive/10 hover:text-destructive" onClick={(e) => { e.stopPropagation(); handleDelete(t.id, e); }} title="Remover">
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                   {allDoneMonth ? (
                     <div className="space-y-1.5">
