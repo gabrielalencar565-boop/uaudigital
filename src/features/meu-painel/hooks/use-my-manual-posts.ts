@@ -29,11 +29,14 @@ export interface MyManualPost {
   caption: string | null;
   videoUrl: string | null;
   thumbUrl: string | null;
+  /** Primeiro nome de quem a pessoa está cobrindo neste cliente (substituição temporária), se for o caso. */
+  coveringFor: string | null;
 }
 
 /**
  * Posts de "postagem manual" (Reels Teste) que vencem hoje ou já passaram do dia sem serem marcados como
- * postados, dos clientes dos squads em que a pessoa é Social Media. Alimenta o lembrete em Minhas tarefas.
+ * postados, dos clientes dos squads em que a pessoa é Social Media, mais os que ela cobre numa substituição temporária
+ * (e menos os em que está ausente). Alimenta o lembrete em Minhas tarefas.
  */
 export function useMyManualPosts() {
   const { user } = useSession();
@@ -42,20 +45,46 @@ export function useMyManualPosts() {
   const todayKey = format(new Date(), "yyyy-MM-dd");
 
   return useQuery({
-    enabled: !!user?.id && isPoster,
-    queryKey: ["my_manual_posts", user?.id, todayKey],
+    enabled: !!user?.id && !profileQ.isLoading,
+    queryKey: ["my_manual_posts", user?.id, todayKey, isPoster],
     staleTime: 60 * 1000,
     refetchInterval: 5 * 60 * 1000,
     queryFn: async (): Promise<MyManualPost[]> => {
-      const { data: mySquads, error: sqErr } = await sb.from("squad_members").select("squad_id").eq("user_id", user!.id);
-      if (sqErr) throw sqErr;
-      const squadIds = [...new Set(((mySquads ?? []) as { squad_id: string }[]).map((s) => s.squad_id))];
-      if (squadIds.length === 0) return [];
+      // substituições que valem hoje: as que eu cubro entram, os clientes em que estou ausente saem
+      const { data: subs, error: subErr } = await sb
+        .from("assignee_substitutions")
+        .select("client_id, absent_user_id, substitute_user_id")
+        .lte("start_date", todayKey)
+        .gte("end_date", todayKey)
+        .or(`absent_user_id.eq.${user!.id},substitute_user_id.eq.${user!.id}`);
+      if (subErr) throw subErr;
+      type Sub = { client_id: string; absent_user_id: string; substitute_user_id: string };
+      const covering = new Map<string, string>(); // client → quem estou cobrindo
+      const away = new Set<string>();
+      for (const s of (subs ?? []) as Sub[]) {
+        if (s.substitute_user_id === user!.id) covering.set(s.client_id, s.absent_user_id);
+        else away.add(s.client_id);
+      }
 
-      const { data: links, error: linkErr } = await sb.from("client_squads").select("client_id").in("squad_id", squadIds);
-      if (linkErr) throw linkErr;
-      const clientIds = [...new Set(((links ?? []) as { client_id: string }[]).map((l) => l.client_id))];
+      let squadClients: string[] = [];
+      if (isPoster) {
+        const { data: mySquads, error: sqErr } = await sb.from("squad_members").select("squad_id").eq("user_id", user!.id);
+        if (sqErr) throw sqErr;
+        const squadIds = [...new Set(((mySquads ?? []) as { squad_id: string }[]).map((s) => s.squad_id))];
+        if (squadIds.length > 0) {
+          const { data: links, error: linkErr } = await sb.from("client_squads").select("client_id").in("squad_id", squadIds);
+          if (linkErr) throw linkErr;
+          squadClients = ((links ?? []) as { client_id: string }[]).map((l) => l.client_id);
+        }
+      }
+      const clientIds = [...new Set([...squadClients, ...covering.keys()])].filter((id) => !away.has(id) || covering.has(id));
       if (clientIds.length === 0) return [];
+
+      const coveredIds = [...new Set(covering.values())];
+      const { data: coveredPeople } = coveredIds.length
+        ? await sb.from("team_members").select("user_id, display_name").in("user_id", coveredIds)
+        : { data: [] };
+      const nameById = new Map<string, string>(((coveredPeople ?? []) as { user_id: string; display_name: string }[]).map((p) => [p.user_id, p.display_name]));
 
       const { data: calendars, error: calErr } = await sb.from("publication_calendars").select("id, client_id").in("client_id", clientIds);
       if (calErr) throw calErr;
@@ -108,6 +137,7 @@ export function useMyManualPosts() {
           caption: r.caption,
           videoUrl: list.find((a) => a.file_type?.startsWith("video/"))?.public_url ?? null,
           thumbUrl: cover?.thumbnail_url ?? cover?.public_url ?? null,
+          coveringFor: covering.has(clientId) ? (nameById.get(covering.get(clientId)!) ?? "colega").split(" ")[0] : null,
         }];
       });
     },
