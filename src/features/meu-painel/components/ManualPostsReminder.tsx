@@ -83,6 +83,9 @@ export function ManualPostsReminder({ onOpenTask }: Props) {
               <span className="font-semibold">{p.clientName}</span>
               {p.title && <span className="text-muted-foreground"> · {p.title}</span>}
             </span>
+            {p.coveringFor && (
+              <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-500">cobrindo {p.coveringFor}</span>
+            )}
             <span className={cn("shrink-0 text-[11px] font-medium", late ? "text-destructive" : "text-warning")}>
               {late ? lateLabel(p.daysLate) : `Hoje${p.publishTime ? ` · ${p.publishTime.slice(0, 5)}` : ""}`}
             </span>

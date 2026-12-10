@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { normalizeAvatarUrl } from "@/lib/avatar-url";
-import { ChevronDown, Layers, RefreshCw, Save, Search, Users } from "lucide-react";
+import { ChevronDown, Layers, RefreshCw, Save, Search, UserRoundCog, Users } from "lucide-react";
+import { format, parseISO } from "date-fns";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,8 @@ import { useClientSquads, useSquadMembers, useSquads } from "@/features/projetos
 import type { StageAssignees } from "./PmStageFlowConfig";
 import { useStageFlows } from "./PmStageFlowConfig";
 import { useStageRoles } from "../hooks/use-stage-roles";
+import { useSubstitutions, type Substitution } from "../hooks/use-substitutions";
+import { ClientSubstitutions } from "./ClientSubstitutions";
 
 const sb = supabase as any;
 
@@ -279,6 +282,21 @@ export function PmAssigneeFlowConfig({ hideTitle = false }: { hideTitle?: boolea
   const members = useMemo(() => [...(membersQ.data ?? [])].sort(byName((m) => m.display_name)), [membersQ.data]);
   const memberById = useMemo(() => new Map(members.map((m) => [m.user_id, m])), [members]);
 
+  // substituições temporárias em curso ou agendadas, por cliente + titular
+  const subsQ = useSubstitutions();
+  const todayKey = format(new Date(), "yyyy-MM-dd");
+  const subsByClientUser = useMemo(() => {
+    const map = new Map<string, Substitution>();
+    for (const sub of subsQ.data ?? []) {
+      if (sub.end_date < todayKey) continue;
+      const key = `${sub.client_id}|${sub.absent_user_id}`;
+      const prev = map.get(key);
+      if (!prev || sub.start_date < prev.start_date) map.set(key, sub);
+    }
+    return map;
+  }, [subsQ.data, todayKey]);
+  const clientsWithSubs = useMemo(() => new Set([...subsByClientUser.values()].map((sub) => sub.client_id)), [subsByClientUser]);
+
   // The squads of each client, and who each squad would put on every stage (the same rule used when a client is saved)
   const squadById = useMemo(() => new Map((squadsQ.data ?? []).map((s: any) => [s.id, s as { id: string; name: string; color: string }])), [squadsQ.data]);
   const squadIdsByClient = useMemo(() => {
@@ -395,7 +413,7 @@ export function PmAssigneeFlowConfig({ hideTitle = false }: { hideTitle?: boolea
           <table className="w-full min-w-max border-separate border-spacing-0 text-xs">
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 min-w-[170px] border-b border-border/30 bg-card px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Cliente</th>
+                <th className="sticky left-0 z-30 min-w-[170px] border-b border-border/30 bg-card px-3 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Cliente</th>
                 <th className="min-w-[96px] border-b border-border/30 bg-card/60 whitespace-nowrap px-2 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Squad</th>
                 {cargoBlocks.map((b) => (
                   <th key={b.cargo} title={b.keys.map(stageLabelOf).join(" · ")} className="min-w-[120px] border-b border-border/30 bg-card/60 whitespace-nowrap px-2 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -405,7 +423,7 @@ export function PmAssigneeFlowConfig({ hideTitle = false }: { hideTitle?: boolea
                 {loose.map((k) => (
                   <th key={k} className="min-w-[120px] border-b border-border/30 bg-card/60 whitespace-nowrap px-2 py-2 text-left text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">{stageLabelOf(k)}</th>
                 ))}
-                <th className="w-20 border-b border-border/30 bg-card/60" />
+                <th className="w-24 border-b border-border/30 bg-card/60" />
               </tr>
             </thead>
             <tbody>
@@ -416,7 +434,7 @@ export function PmAssigneeFlowConfig({ hideTitle = false }: { hideTitle?: boolea
                 return (
                   <Fragment key={client.id}>
                     <tr className="group transition-colors hover:bg-accent/20">
-                      <td className="sticky left-0 z-10 border-b border-border/20 bg-card px-3 py-1 group-hover:bg-accent/20">
+                      <td className="sticky left-0 z-20 border-b border-border/20 bg-card px-3 py-1 group-hover:bg-muted">
                         <div className="flex items-center gap-2">
                           <span className="flex h-6 w-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-bold text-muted-foreground ring-1 ring-border/60">
                             {client.logo_url ? <img src={client.logo_url} alt="" loading="lazy" className="h-full w-full object-cover" /> : client.name.trim().charAt(0).toUpperCase()}
@@ -446,6 +464,23 @@ export function PmAssigneeFlowConfig({ hideTitle = false }: { hideTitle?: boolea
                         return (
                           <td key={b.cargo} className="border-b border-border/20 px-1 py-0.5">
                             <CargoCell state={state} person={person} expected={expected} candidates={candidates} members={members} cargo={b.cargo} onChange={(v) => setStages(b.keys, client.id, v)} />
+                            {person && (() => {
+                              const sub = subsByClientUser.get(`${client.id}|${person.user_id}`);
+                              if (!sub) return null;
+                              const active = sub.start_date <= todayKey;
+                              const who = memberById.get(sub.substitute_user_id)?.display_name.split(" ")[0] ?? "—";
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setOpen((o) => ({ ...o, [client.id]: true }))}
+                                  title={`${person.display_name.split(" ")[0]} coberta por ${who} de ${format(parseISO(sub.start_date), "dd/MM")} a ${format(parseISO(sub.end_date), "dd/MM")}`}
+                                  className={cn("ml-1 flex items-center gap-1 truncate rounded px-1 text-[10px] font-medium", active ? "text-amber-500" : "text-muted-foreground")}
+                                >
+                                  <UserRoundCog className="h-3 w-3 shrink-0" />
+                                  {who} {active ? `até ${format(parseISO(sub.end_date), "dd/MM")}` : `a partir de ${format(parseISO(sub.start_date), "dd/MM")}`}
+                                </button>
+                              );
+                            })()}
                           </td>
                         );
                       })}
@@ -461,7 +496,10 @@ export function PmAssigneeFlowConfig({ hideTitle = false }: { hideTitle?: boolea
                               <RefreshCw className={cn("h-4 w-4", syncing === client.id && "animate-spin")} />
                             </button>
                           )}
-                          <button type="button" aria-label="Ajustar por etapa" title="Ajustar por etapa" onClick={() => setOpen((o) => ({ ...o, [client.id]: !o[client.id] }))} className="rounded-full p-1.5 text-muted-foreground/50 transition hover:bg-muted hover:text-foreground">
+                          <button type="button" aria-label="Substituição temporária" title="Substituição temporária (férias, ausência)" onClick={() => setOpen((o) => ({ ...o, [client.id]: true }))} className={cn("rounded-full p-1.5 transition hover:bg-muted", clientsWithSubs.has(client.id) ? "text-amber-500" : "text-muted-foreground/50 hover:text-foreground")}>
+                            <UserRoundCog className="h-4 w-4" />
+                          </button>
+                          <button type="button" aria-label="Ajustar por etapa" title="Ajustar por etapa e substituições" onClick={() => setOpen((o) => ({ ...o, [client.id]: !o[client.id] }))} className="rounded-full p-1.5 text-muted-foreground/50 transition hover:bg-muted hover:text-foreground">
                             <ChevronDown className={cn("h-4 w-4 transition-transform", expanded && "rotate-180")} />
                           </button>
                         </span>
@@ -478,6 +516,9 @@ export function PmAssigneeFlowConfig({ hideTitle = false }: { hideTitle?: boolea
                                 <PersonSelect value={firstOf(assignees[k]?.[client.id])} members={members} cargo={stageRoles[k] ?? undefined} onChange={(v) => setStages([k], client.id, v)} />
                               </div>
                             ))}
+                          </div>
+                          <div className="sticky left-4 mt-4 max-w-xl border-t border-border/30 pt-3">
+                            <ClientSubstitutions clientId={client.id} clientName={client.name} />
                           </div>
                         </td>
                       </tr>
