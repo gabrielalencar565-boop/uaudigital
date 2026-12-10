@@ -113,7 +113,7 @@ function PersonSelect({
 type CellState = "squad" | "set" | "manual" | "pending" | "mixed" | "none" | "nobody";
 
 function CargoCell({
-  state, person, expected, candidates, members, cargo, onChange,
+  state, person, expected, candidates, members, cargo, onChange, cover,
 }: {
   state: CellState;
   person: Member | null;
@@ -122,6 +122,8 @@ function CargoCell({
   members: Member[];
   cargo: string;
   onChange: (v: string | null | undefined) => void;
+  /** Substituição temporária em curso: quem está cobrindo a pessoa da célula e até quando (dd/MM). */
+  cover?: { member: Member | null; until: string } | null;
 }) {
   const shown = state === "pending" ? expected : person;
   const title =
@@ -155,6 +157,17 @@ function CargoCell({
             <span className="text-xs text-muted-foreground">Sem pessoa fixa</span>
           ) : !shown ? (
             <span className="text-muted-foreground/30">—</span>
+          ) : cover ? (
+            <span className="flex min-w-0 items-center gap-2" title={`${shown.display_name} coberta por ${cover.member?.display_name ?? "—"} até ${cover.until}`}>
+              <span className="relative h-7 w-8 shrink-0">
+                <Avatar className="absolute left-0 top-0 h-5 w-5 opacity-40"><AvatarImage src={shown.avatar_url ?? undefined} className="object-cover" /><AvatarFallback className="text-[7px]">{initials(shown.display_name)}</AvatarFallback></Avatar>
+                <Avatar className="absolute bottom-0 right-0 h-6 w-6 ring-2 ring-card"><AvatarImage src={cover.member?.avatar_url ?? undefined} className="object-cover" /><AvatarFallback className="text-[8px]">{initials(cover.member?.display_name ?? "?")}</AvatarFallback></Avatar>
+              </span>
+              <span className="flex min-w-0 flex-col items-start leading-tight">
+                <span className="truncate text-xs font-medium">{cover.member ? shortName(cover.member, members) : "—"}</span>
+                <span className="truncate text-[10px] text-amber-500">por {shortName(shown, members)} · até {cover.until}</span>
+              </span>
+            </span>
           ) : (
             <span className={cn("flex min-w-0 items-center gap-2", state === "pending" && "opacity-60")}>
               <span className="relative shrink-0">
@@ -463,22 +476,29 @@ export function PmAssigneeFlowConfig({ hideTitle = false }: { hideTitle?: boolea
                         const { state, person, expected, candidates } = cellOf(b.keys, client.id);
                         return (
                           <td key={b.cargo} className="border-b border-border/20 px-1 py-0.5">
-                            <CargoCell state={state} person={person} expected={expected} candidates={candidates} members={members} cargo={b.cargo} onChange={(v) => setStages(b.keys, client.id, v)} />
-                            {person && (() => {
-                              const sub = subsByClientUser.get(`${client.id}|${person.user_id}`);
-                              if (!sub) return null;
-                              const active = sub.start_date <= todayKey;
-                              const who = memberById.get(sub.substitute_user_id)?.display_name.split(" ")[0] ?? "—";
+                            {(() => {
+                              const sub = person ? subsByClientUser.get(`${client.id}|${person.user_id}`) : undefined;
+                              const active = !!sub && sub.start_date <= todayKey;
+                              const subMember = sub ? memberById.get(sub.substitute_user_id) ?? null : null;
                               return (
-                                <button
-                                  type="button"
-                                  onClick={() => setOpen((o) => ({ ...o, [client.id]: true }))}
-                                  title={`${person.display_name.split(" ")[0]} coberta por ${who} de ${format(parseISO(sub.start_date), "dd/MM")} a ${format(parseISO(sub.end_date), "dd/MM")}`}
-                                  className={cn("ml-1 flex items-center gap-1 truncate rounded px-1 text-[10px] font-medium", active ? "text-amber-500" : "text-muted-foreground")}
-                                >
-                                  <UserRoundCog className="h-3 w-3 shrink-0" />
-                                  {who} {active ? `até ${format(parseISO(sub.end_date), "dd/MM")}` : `a partir de ${format(parseISO(sub.start_date), "dd/MM")}`}
-                                </button>
+                                <>
+                                  <CargoCell
+                                    state={state} person={person} expected={expected} candidates={candidates} members={members} cargo={b.cargo}
+                                    onChange={(v) => setStages(b.keys, client.id, v)}
+                                    cover={sub && active ? { member: subMember, until: format(parseISO(sub.end_date), "dd/MM") } : null}
+                                  />
+                                  {sub && !active && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setOpen((o) => ({ ...o, [client.id]: true }))}
+                                      title={`${person!.display_name.split(" ")[0]} coberta por ${subMember?.display_name ?? "—"} de ${format(parseISO(sub.start_date), "dd/MM")} a ${format(parseISO(sub.end_date), "dd/MM")}`}
+                                      className="ml-1 flex items-center gap-1 truncate rounded px-1 text-[10px] font-medium text-muted-foreground"
+                                    >
+                                      <UserRoundCog className="h-3 w-3 shrink-0" />
+                                      {subMember?.display_name.split(" ")[0] ?? "—"} a partir de {format(parseISO(sub.start_date), "dd/MM")}
+                                    </button>
+                                  )}
+                                </>
                               );
                             })()}
                           </td>
