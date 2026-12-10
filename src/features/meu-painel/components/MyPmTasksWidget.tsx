@@ -16,6 +16,7 @@ import { usePeriodicStages } from "@/features/gestao/hooks/use-periodic-stages";
 import { getPeriodicTime, getStageBadgeFor, stripPeriodicTime } from "@/features/gestao/lib/stage-badge";
 import type { PmTask } from "@/features/gestao/pm-types";
 import { CleaningTurnBanner } from "./CleaningTurnBanner";
+import { ManualPostsReminder } from "./ManualPostsReminder";
 
 /** Horário da tarefa ("HH:MM"): o de entrega ou, nas periódicas (reuniões etc.), o que já vem no título/postagem. */
 function timeOf(t: PmTask): string | null {
@@ -356,6 +357,7 @@ export function MyPmTasksWidget({ onOpenTask }: Props) {
           </div>
         </CardHeader>
         <CleaningTurnBanner />
+        <ManualPostsReminder onOpenTask={onOpenTask} />
         <CardContent className="px-5 pb-5">
           <p className="text-sm text-muted-foreground">Nenhuma tarefa atribuída no momento.</p>
         </CardContent>
@@ -382,6 +384,7 @@ export function MyPmTasksWidget({ onOpenTask }: Props) {
         </CardHeader>
 
         <CleaningTurnBanner />
+        <ManualPostsReminder onOpenTask={onOpenTask} />
         {alteracoesTasks.length > 0 && (
           <Collapsible open={openAlteracoes} onOpenChange={setOpenAlteracoes} className="mx-3 mb-2 rounded-xl border border-[#f4c430]/35 bg-[#f4c430]/[0.06] pb-1">
             <CollapsibleTrigger asChild>
