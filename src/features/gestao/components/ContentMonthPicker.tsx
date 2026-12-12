@@ -7,8 +7,8 @@ import { automaticMonthDate, monthKey, monthLabel, monthOptions } from "../lib/c
  *  - "content": mês do conteúdo (só nome e organização); o padrão é o mês do prazo + antecedência da agência.
  *  - "count": mês em que o Magic Number e a pontuação contam; o padrão é o mês do prazo.
  */
-export function ContentMonthPicker({ kind = "content", referenceMonth, dueDate, onChange }: {
-  kind?: "content" | "count"; referenceMonth: string | null | undefined; dueDate: string | null | undefined; onChange: (value: string | null) => void;
+export function ContentMonthPicker({ kind = "content", referenceMonth, dueDate, onChange, className }: {
+  kind?: "content" | "count"; referenceMonth: string | null | undefined; dueDate: string | null | undefined; onChange: (value: string | null) => void; className?: string;
 }) {
   const options = useMemo(() => monthOptions(new Date(), 12, referenceMonth ?? undefined), [referenceMonth]);
   const agencyOffset = useContentMonthOffset();
@@ -21,9 +21,9 @@ export function ContentMonthPicker({ kind = "content", referenceMonth, dueDate, 
       title={kind === "count" ? "O Magic Number e a pontuação desta tarefa contam neste mês" : "Mês a que o conteúdo pertence (só nome e organização, não muda o Magic Number)"}
       value={referenceMonth ?? ""}
       onChange={(e) => onChange(e.target.value || null)}
-      className="min-h-[28px] rounded-md border border-border/50 bg-transparent px-2 text-sm outline-none focus:ring-2 focus:ring-ring/40"
+      className={`min-h-[28px] rounded-md border border-border/50 bg-transparent px-2 text-sm outline-none focus:ring-2 focus:ring-ring/40 ${className ?? ""}`}
     >
-      <option value="">{offset > 0 ? `Automático (${autoLabel})` : `Igual ao prazo (${autoLabel})`}</option>
+      <option value="">{offset > 0 ? `Automático (${autoLabel})` : `Automático (${autoLabel})`}</option>
       {options.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
     </select>
   );
