@@ -2,13 +2,13 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PDF_KIND_GRADIENT, PDF_UNIDO_BG, pdfKindAbbr, pdfUnidoAbbr } from "../lib/pdf-kind";
 import {
-  Calendar, CalendarRange, UserCircle, Flag, X, ChevronRight, ArrowLeft, Trash2, Combine,
+  Calendar, CalendarRange, Trophy, UserCircle, Flag, X, ChevronRight, ArrowLeft, Trash2, Combine,
   Layers, Tag, MessageSquare, Plus, Check, CheckCircle2, RotateCcw, Paperclip, ListTodo, FileText, Pencil, Lock,
   Image as ImageIcon, Loader2, Clock, MoreHorizontal, ExternalLink, ChevronDown,
 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { usePermission } from "@/hooks/use-permission";
-import { addDays, format, parseISO } from "date-fns";
+import { addDays, differenceInCalendarDays, format, parseISO } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -784,8 +784,6 @@ function TaskContentView({ task, parentTask, childTasks, childTasksLoading, atta
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   // "Contar em outro mês" no Magic Number: só aparece quando alguém marca (ou a tarefa já tem esse ajuste)
-  const [countElsewhere, setCountElsewhere] = useState(false);
-  useEffect(() => { setCountElsewhere(!!task.reference_month); }, [task.id, task.reference_month]);
   const [newTagName, setNewTagName] = useState("");
   const createTag = useCreatePmTag();
   const [stageChoiceOpen, setStageChoiceOpen] = useState(false);
@@ -2546,29 +2544,46 @@ function TaskContentView({ task, parentTask, childTasks, childTasksLoading, atta
             </Popover>
           </PropertyRow>
 
-          <PropertyRow icon={<CalendarRange className="h-3.5 w-3.5" />} label="Início">
-            <DatePickerInline
-              value={task.start_date ?? ""}
-              onChange={(v) => {
-                if (v && task.due_date && v > task.due_date) { toast.error("O início não pode ser depois da entrega"); return; }
-                updateTask.mutate({ id: task.id, start_date: v || null });
-              }}
-            />
-          </PropertyRow>
+          {/* Início e Entrega empilhados, ligados por um trilho (ponto → bandeira) */}
+          <div className="flex gap-3">
+            <div className="flex flex-col items-center pb-[13px] pt-[15px]" aria-hidden="true">
+              <span className="h-[9px] w-[9px] rounded-full bg-primary" />
+              <span className="w-0.5 flex-1 bg-primary/30" />
+              <Flag className="mt-0.5 h-3.5 w-3.5 text-primary" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <PropertyRow icon={<CalendarRange className="h-3.5 w-3.5" />} label="Início">
+                <DatePickerInline
+                  value={task.start_date ?? ""}
+                  onChange={(v) => {
+                    if (v && task.due_date && v > task.due_date) { toast.error("O início não pode ser depois da entrega"); return; }
+                    updateTask.mutate({ id: task.id, start_date: v || null });
+                  }}
+                />
+              </PropertyRow>
 
-          <PropertyRow icon={<Calendar className="h-3.5 w-3.5" />} label="Entrega">
-            <DatePickerInline
-              value={task.due_date ?? ""}
-              onChange={(v) => {
-                if (v && task.start_date && v < task.start_date) { toast.error("A entrega não pode ser antes do início"); return; }
-                const oldKey = effectiveMonthKey(task);
-                updateTask.mutate({ id: task.id, due_date: v || null }, {
-                  // sem mês escolhido à mão, a entrega define o mês do Magic Number
-                  onSuccess: () => { if (!task.reference_month) void refreshAfterMagicMonthChange(oldKey); },
-                });
-              }}
-            />
-          </PropertyRow>
+              <PropertyRow icon={<Calendar className="h-3.5 w-3.5" />} label="Entrega">
+                <div className="flex flex-wrap items-center gap-2">
+                  <DatePickerInline
+                    value={task.due_date ?? ""}
+                    onChange={(v) => {
+                      if (v && task.start_date && v < task.start_date) { toast.error("A entrega não pode ser antes do início"); return; }
+                      const oldKey = effectiveMonthKey(task);
+                      updateTask.mutate({ id: task.id, due_date: v || null }, {
+                        // sem mês escolhido à mão, a entrega define o mês do Magic Number
+                        onSuccess: () => { if (!task.reference_month) void refreshAfterMagicMonthChange(oldKey); },
+                      });
+                    }}
+                  />
+                  {task.start_date && task.due_date && task.start_date < task.due_date && (
+                    <span className="rounded-full bg-primary/15 px-2 py-0.5 text-[11px] font-medium text-primary">
+                      {differenceInCalendarDays(parseISO(task.due_date), parseISO(task.start_date)) + 1} dias
+                    </span>
+                  )}
+                </div>
+              </PropertyRow>
+            </div>
+          </div>
 
           {/* Compacto: só o selo do mês do Magic Number; ao clicar abre o resto (exceção e mês do conteúdo) */}
           {/* Demanda extra não tem mês de conteúdo nem de Magic Number, a não ser que seja de planejamento */}
@@ -2585,72 +2600,47 @@ function TaskContentView({ task, parentTask, childTasks, childTasksLoading, atta
                   <PopoverTrigger asChild>
                     <button
                       type="button"
-                      title="Clique para ver ou mudar os meses"
+                      title={`Pontos em ${full || "—"}${contentShown ? ` · conteúdo de ${contentShown}` : ""}. Clique para mudar`}
                       className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-2.5 py-0.5 text-xs font-medium text-primary-foreground hover:opacity-90"
                     >
                       {shown || "sem prazo"}
                       <ChevronDown className="h-3 w-3 opacity-80" />
                     </button>
                   </PopoverTrigger>
-                  <PopoverContent align="start" className="z-[150] w-72 space-y-3 p-3">
+                  <PopoverContent align="start" className="z-[150] w-72 space-y-4 p-3">
                     <div className="space-y-1">
-                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-primary px-3 py-1 text-sm font-medium text-primary-foreground">
-                        <Flag className="h-3.5 w-3.5" />
-                        {magicLabel}: {shown || "sem prazo"}
-                      </span>
-                      <p className="text-xs text-muted-foreground">
-                        {task.reference_month ? "Mês escolhido à mão." : task.due_date ? `Conta no mês do prazo (${task.due_date.slice(8, 10)}/${task.due_date.slice(5, 7)}).` : "Conta no mês do prazo."}
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><Trophy className="h-3.5 w-3.5" /> Pontos e {magicLabel} contam em</div>
+                      <ContentMonthPicker
+                        kind="count"
+                        referenceMonth={task.reference_month}
+                        dueDate={task.due_date}
+                        className="w-full"
+                        onChange={(v) => {
+                          const oldKey = effectiveMonthKey(task);
+                          updateTask.mutate({ id: task.id, reference_month: v } as any, {
+                            onSuccess: () => {
+                              toast.success(v ? `${magicLabel} e pontuação em ${monthLabel(v)}` : `${magicLabel} no mês da entrega`);
+                              void refreshAfterMagicMonthChange(oldKey);
+                            },
+                          });
+                        }}
+                      />
+                      <p className="text-[11px] text-muted-foreground/70">
+                        {task.due_date ? `Automático = mês da entrega (${task.due_date.slice(8, 10)}/${task.due_date.slice(5, 7)}).` : "Automático = mês da entrega."}
                       </p>
-                      {countElsewhere ? (
-                        <div className="flex flex-col items-start gap-1.5 pt-1">
-                          <ContentMonthPicker
-                            kind="count"
-                            referenceMonth={task.reference_month}
-                            dueDate={task.due_date}
-                            onChange={(v) => {
-                              const oldKey = effectiveMonthKey(task);
-                              updateTask.mutate({ id: task.id, reference_month: v } as any, {
-                                onSuccess: () => {
-                                  toast.success(v ? `${magicLabel} e pontuação em ${monthLabel(v)}` : `${magicLabel} no mês do prazo`);
-                                  void refreshAfterMagicMonthChange(oldKey);
-                                },
-                              });
-                            }}
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (task.reference_month) {
-                                const oldKey = effectiveMonthKey(task);
-                                updateTask.mutate({ id: task.id, reference_month: null } as any, {
-                                  onSuccess: () => { toast.success(`${magicLabel} no mês do prazo`); void refreshAfterMagicMonthChange(oldKey); },
-                                });
-                              }
-                              setCountElsewhere(false);
-                            }}
-                            className="whitespace-nowrap text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground"
-                          >
-                            Voltar ao mês do prazo
-                          </button>
-                        </div>
-                      ) : (
-                        <button type="button" onClick={() => setCountElsewhere(true)} className="whitespace-nowrap text-xs text-muted-foreground underline underline-offset-2 hover:text-foreground">
-                          Contar em outro mês
-                        </button>
-                      )}
                     </div>
-                    <div className="space-y-1 border-t border-border/50 pt-3">
-                      <span className="text-xs text-muted-foreground">Mês do conteúdo{contentShown ? ` (${contentShown})` : ""}</span>
-                      <div>
-                        <ContentMonthPicker
-                          kind="content"
-                          referenceMonth={task.content_month}
-                          dueDate={task.due_date}
-                          onChange={(v) => updateTask.mutate({ id: task.id, content_month: v } as any, {
-                            onSuccess: () => toast.success(v ? `Conteúdo de ${monthLabel(v)}` : "Mês do conteúdo automático"),
-                          })}
-                        />
-                      </div>
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><ImageIcon className="h-3.5 w-3.5" /> O conteúdo é de</div>
+                      <ContentMonthPicker
+                        kind="content"
+                        referenceMonth={task.content_month}
+                        dueDate={task.due_date}
+                        className="w-full"
+                        onChange={(v) => updateTask.mutate({ id: task.id, content_month: v } as any, {
+                          onSuccess: () => toast.success(v ? `Conteúdo de ${monthLabel(v)}` : "Mês do conteúdo automático"),
+                        })}
+                      />
+                      <p className="text-[11px] text-muted-foreground/70">Só para organizar. Não muda os pontos.</p>
                     </div>
                   </PopoverContent>
                 </Popover>
