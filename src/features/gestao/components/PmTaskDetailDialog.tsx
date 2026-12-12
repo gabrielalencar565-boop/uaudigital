@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PDF_KIND_GRADIENT, PDF_UNIDO_BG, pdfKindAbbr, pdfUnidoAbbr } from "../lib/pdf-kind";
 import {
-  Calendar, UserCircle, Flag, X, ChevronRight, ArrowLeft, Trash2, Combine,
+  Calendar, CalendarRange, UserCircle, Flag, X, ChevronRight, ArrowLeft, Trash2, Combine,
   Layers, Tag, MessageSquare, Plus, Check, CheckCircle2, RotateCcw, Paperclip, ListTodo, FileText, Pencil, Lock,
   Image as ImageIcon, Loader2, Clock, MoreHorizontal, ExternalLink, ChevronDown,
 } from "lucide-react";
@@ -2546,10 +2546,21 @@ function TaskContentView({ task, parentTask, childTasks, childTasksLoading, atta
             </Popover>
           </PropertyRow>
 
+          <PropertyRow icon={<CalendarRange className="h-3.5 w-3.5" />} label="Início">
+            <DatePickerInline
+              value={task.start_date ?? ""}
+              onChange={(v) => {
+                if (v && task.due_date && v > task.due_date) { toast.error("O início não pode ser depois da entrega"); return; }
+                updateTask.mutate({ id: task.id, start_date: v || null });
+              }}
+            />
+          </PropertyRow>
+
           <PropertyRow icon={<Calendar className="h-3.5 w-3.5" />} label="Entrega">
             <DatePickerInline
               value={task.due_date ?? ""}
               onChange={(v) => {
+                if (v && task.start_date && v < task.start_date) { toast.error("A entrega não pode ser antes do início"); return; }
                 const oldKey = effectiveMonthKey(task);
                 updateTask.mutate({ id: task.id, due_date: v || null }, {
                   // sem mês escolhido à mão, a entrega define o mês do Magic Number
