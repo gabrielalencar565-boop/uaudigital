@@ -50,13 +50,13 @@
   </script>
   <script src="/fluxo-loader.js"></script>
   <script>
-    // A animação de abertura não aparece nos links que o cliente abre (cronograma, aprovação, relatório, agendamento, formulário, avaliação)
+    // A animação de abertura não aparece nos links que o cliente abre (cronograma, aprovação, relatório, agendamento, formulário, avaliação, galeria de fotos)
     // nem para quem a desligou no menu do usuário.
     (function () {
       var skip = false;
       try {
         skip = localStorage.getItem("fluxo-loader-intro") === "off"
-          || /^\/(cronograma|aprovacao|relatorio|agendar|f|avaliacao)\//.test(location.pathname);
+          || /^\/(cronograma|aprovacao|relatorio|agendar|f|avaliacao|galeria)\//.test(location.pathname);
       } catch (e) {}
       window.__fluxoLoader = skip ? null : FluxoLoader.show({ theme: "dark" });
     })();

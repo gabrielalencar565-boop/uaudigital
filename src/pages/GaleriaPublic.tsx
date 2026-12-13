@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import { Check, ChevronLeft, ChevronRight, Heart, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Eye, Heart, Send, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 
@@ -17,12 +17,21 @@ type GalleryData = {
 const call = (body: Record<string, unknown>) => supabase.functions.invoke("public-photo-gallery", { body });
 const noSave = { draggable: false, onContextMenu: (e: React.MouseEvent) => e.preventDefault() };
 
+const STEPS = [
+  { icon: Eye, text: "Toque na foto para ver grande" },
+  { icon: Heart, text: "Marque no coração as que você gostou" },
+  { icon: Send, text: "Envie a escolha, e a gente edita com carinho" },
+];
+
 export default function GaleriaPublic() {
   const { token = "" } = useParams();
   const [data, setData] = useState<GalleryData | null>(null);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [open, setOpen] = useState<number | null>(null);
+  // a lista é guardada ao ampliar, para as setas seguirem o filtro que estava na tela
+  const [viewer, setViewer] = useState<{ list: Photo[]; index: number } | null>(null);
+  const [started, setStarted] = useState(false);
+  const [onlyPicked, setOnlyPicked] = useState(false);
   const [reviewing, setReviewing] = useState(false);
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
@@ -47,7 +56,6 @@ export default function GaleriaPublic() {
   }, [token, storageKey]);
 
   const locked = !!data?.submittedAt;
-  const total = data?.photos.length ?? 0;
 
   const toggle = useCallback((id: string) => {
     if (locked) return;
@@ -60,18 +68,19 @@ export default function GaleriaPublic() {
     });
   }, [locked, storageKey]);
 
-  const step = useCallback((delta: number) => setOpen((i) => (i === null || !total ? i : (i + delta + total) % total)), [total]);
+  const step = useCallback((delta: number) => setViewer((v) => (v ? { ...v, index: (v.index + delta + v.list.length) % v.list.length } : v)), []);
+  const viewing = viewer !== null;
 
   useEffect(() => {
-    if (open === null) return;
+    if (!viewing) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "ArrowRight") step(1);
       if (e.key === "ArrowLeft") step(-1);
-      if (e.key === "Escape") setOpen(null);
+      if (e.key === "Escape") setViewer(null);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open, step]);
+  }, [viewing, step]);
 
   const send = async () => {
     setSending(true);
@@ -92,32 +101,74 @@ export default function GaleriaPublic() {
   const count = picked.size;
   const counter = !limit ? `${count} escolhidas` : count > limit ? `${count} escolhidas (pacote de ${limit})` : `${count} de ${limit} do pacote`;
   const hint = !limit ? "" : count > limit ? `${count - limit} foto(s) extra` : count === limit ? "Pacote completo" : `Faltam ${limit - count}`;
-  const current = open === null ? null : data.photos[open];
-  const visible = locked ? data.photos.filter((p) => picked.has(p.id)) : data.photos;
+  const current = viewer ? viewer.list[viewer.index] : null;
+  const visible = locked || onlyPicked ? data.photos.filter((p) => picked.has(p.id)) : data.photos;
+  const about = [data.title, `${data.photos.length} fotos`].filter(Boolean).join(" · ");
+
+  if (!locked && !started) {
+    return (
+      <div className="mx-auto flex min-h-svh max-w-md flex-col bg-background text-foreground">
+        <div className="relative min-h-[46svh] flex-1 overflow-hidden bg-muted">
+          {data.photos[0] && <img src={data.photos[0].url} alt="" className="absolute inset-0 h-full w-full select-none object-cover" {...noSave} />}
+          <div className="absolute inset-x-0 bottom-0 bg-black/50 px-5 py-4 text-white">
+            <p className="text-xs">{data.agencyName}</p>
+            <h1 className="font-serif text-3xl leading-tight">{data.clientName}</h1>
+            <p className="text-sm">{about}</p>
+          </div>
+        </div>
+        <div className="px-6 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] pt-5">
+          <h2 className="text-center font-serif text-xl">Hora de escolher as suas favoritas</h2>
+          <p className="mt-1.5 text-center text-sm text-muted-foreground">Estas fotos ainda não foram editadas. Marque as que mais gostou.</p>
+          <ol className="mt-4 space-y-2.5">
+            {STEPS.map(({ icon: Icon, text }) => (
+              <li key={text} className="flex items-center gap-3 text-sm">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sidebar/10 text-sidebar"><Icon className="h-4 w-4" /></span>
+                {text}
+              </li>
+            ))}
+          </ol>
+          {data.packageLimit && <p className="mt-3 text-center text-xs text-muted-foreground">Seu pacote tem {data.packageLimit} fotos.</p>}
+          <button type="button" onClick={() => setStarted(true)} className="mt-5 w-full rounded-full bg-sidebar py-3.5 text-sm font-semibold text-sidebar-foreground">
+            {count ? "Continuar escolhendo" : "Começar a escolher"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-svh bg-background pb-32 text-foreground">
-      <header className="mx-auto max-w-5xl px-4 pb-3 pt-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-sidebar">{data.agencyName}</p>
-        <h1 className="text-2xl font-bold">Olá, {data.clientName}!</h1>
-        <p className="text-sm text-muted-foreground">
-          {locked
-            ? `Sua seleção foi enviada. Estas são as ${visible.length} fotos escolhidas.`
-            : `${data.title ? `${data.title}. ` : ""}Toque na foto para ampliar e no coração para escolher.`}
-        </p>
+      <header className="mx-auto max-w-5xl px-3 pb-2.5 pt-5">
+        <div className="flex items-baseline justify-between gap-3">
+          <h1 className="truncate font-serif text-2xl">{data.clientName}</h1>
+          <span className="shrink-0 text-xs text-muted-foreground">{data.photos.length} fotos</span>
+        </div>
+        {locked ? (
+          <p className="mt-1 text-sm text-muted-foreground">Sua seleção foi enviada. Estas são as {visible.length} fotos escolhidas.</p>
+        ) : (
+          <div className="mt-2 flex gap-1.5 text-xs font-medium">
+            {[{ only: false, text: "Todas" }, { only: true, text: `Minhas escolhas (${count})` }].map((f) => (
+              <button key={f.text} type="button" onClick={() => setOnlyPicked(f.only)} aria-pressed={onlyPicked === f.only}
+                className={cn("rounded-full border px-3.5 py-1.5", onlyPicked === f.only ? "border-foreground bg-foreground text-background" : "border-border")}>
+                {f.text}
+              </button>
+            ))}
+          </div>
+        )}
       </header>
 
-      <main className="mx-auto grid max-w-5xl grid-cols-3 gap-1 px-2 sm:grid-cols-4 lg:grid-cols-5">
-        {visible.map((p) => {
-          const index = data.photos.indexOf(p);
+      {!visible.length && <p className="px-6 py-10 text-center text-sm text-muted-foreground">Nenhuma foto marcada ainda. Toque no coração das que você gostar.</p>}
+      <main className="mx-auto grid max-w-5xl grid-cols-3 gap-0.5 sm:grid-cols-4 lg:grid-cols-6">
+        {visible.map((p, index) => {
           const on = picked.has(p.id);
           return (
-            <div key={p.id} className={cn("relative aspect-[3/4] overflow-hidden rounded-lg bg-muted", on && "ring-2 ring-inset ring-sidebar")}>
-              <button type="button" onClick={() => setOpen(index)} className="block h-full w-full" aria-label={`Ampliar foto ${index + 1}`}>
+            <div key={p.id} className="relative aspect-[3/4] overflow-hidden bg-muted">
+              <button type="button" onClick={() => setViewer({ list: visible, index })} className="block h-full w-full" aria-label={`Ampliar foto ${index + 1}`}>
                 <img src={p.thumb} alt="" loading="lazy" className="h-full w-full select-none object-cover" {...noSave} />
               </button>
+              {on && <span className="pointer-events-none absolute inset-0 border-[3px] border-sidebar" />}
               <button type="button" onClick={() => toggle(p.id)} disabled={locked} aria-pressed={on} aria-label={`Escolher foto ${index + 1}`}
-                className={cn("absolute right-1 top-1 grid h-9 w-9 place-items-center rounded-full", on ? "bg-sidebar text-sidebar-foreground" : "bg-black/45 text-white")}>
+                className={cn("absolute right-1 top-1 grid h-8 w-8 place-items-center rounded-full", on ? "bg-sidebar text-sidebar-foreground" : "bg-black/45 text-white")}>
                 <Heart className={cn("h-4 w-4", on && "fill-current")} />
               </button>
             </div>
@@ -126,11 +177,10 @@ export default function GaleriaPublic() {
       </main>
 
       {!locked && (
-        <footer className="fixed inset-x-0 bottom-0 z-10 border-t border-border bg-background/95 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-3 backdrop-blur">
-          <div className="mx-auto max-w-5xl space-y-2">
-            <div className="flex items-center justify-between text-sm font-medium"><span>{counter}</span><span className="text-xs text-muted-foreground">{hint}</span></div>
-            {limit && <div className="h-1 rounded-full bg-muted"><div className="h-full rounded-full bg-sidebar transition-all" style={{ width: `${Math.min((count / limit) * 100, 100)}%` }} /></div>}
-            <button type="button" disabled={!count} onClick={() => setReviewing(true)} className="w-full rounded-full bg-sidebar py-3 text-sm font-semibold text-sidebar-foreground disabled:opacity-40">Revisar e enviar</button>
+        <footer className="pointer-events-none fixed inset-x-0 bottom-0 z-10 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]">
+          <div className="pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 rounded-full bg-foreground py-1.5 pl-5 pr-1.5 text-background shadow-lg">
+            <span className="min-w-0 text-sm font-medium leading-tight">{counter}{hint && <span className="block text-[11px] font-normal opacity-70">{hint}</span>}</span>
+            <button type="button" disabled={!count} onClick={() => setReviewing(true)} className="shrink-0 rounded-full bg-sidebar px-5 py-2.5 text-sm font-semibold text-sidebar-foreground disabled:opacity-40">Enviar</button>
           </div>
         </footer>
       )}
@@ -138,9 +188,9 @@ export default function GaleriaPublic() {
       {current && (
         <div className="fixed inset-0 z-20 flex flex-col bg-black text-white">
           <div className="flex items-center justify-between px-4 py-3 text-sm">
-            <span>Foto {open! + 1} de {total}</span>
+            <span>Foto {viewer!.index + 1} de {viewer!.list.length}</span>
             <span className="text-white/60">{counter}</span>
-            <button type="button" onClick={() => setOpen(null)} aria-label="Fechar" className="grid h-9 w-9 place-items-center rounded-full bg-white/10"><X className="h-4 w-4" /></button>
+            <button type="button" onClick={() => setViewer(null)} aria-label="Fechar" className="grid h-9 w-9 place-items-center rounded-full bg-white/10"><X className="h-4 w-4" /></button>
           </div>
           <div className="flex min-h-0 flex-1 items-center justify-center"
             onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
@@ -150,7 +200,7 @@ export default function GaleriaPublic() {
               touchX.current = null;
               if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
             }}>
-            <img src={current.url} alt={`Foto ${open! + 1}`} className="max-h-full max-w-full select-none object-contain" {...noSave} />
+            <img src={current.url} alt={`Foto ${viewer!.index + 1}`} className="max-h-full max-w-full select-none object-contain" {...noSave} />
           </div>
           <div className="flex items-center justify-between gap-3 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pt-3">
             <button type="button" onClick={() => step(-1)} aria-label="Foto anterior" className="grid h-11 w-11 place-items-center rounded-full bg-white/10"><ChevronLeft className="h-5 w-5" /></button>

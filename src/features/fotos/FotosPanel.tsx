@@ -15,7 +15,7 @@ import { useAppSettings } from "@/features/data/queries";
 import { cn } from "@/lib/utils";
 import {
   addPhoto, downloadDrivePhoto, listDriveFolder, saveDriveFolder, useCreateGallery, useDriveStatus,
-  useGalleries, useGalleryActions, useGalleryPhotos, hasWatermark, type Gallery,
+  useGalleries, useGalleryActions, useGalleryPhotos, hasWatermark, restampPhoto, type Gallery,
 } from "./use-photo-galleries";
 
 const galleryLink = (token: string) => `${window.location.origin}/galeria/${token}`;
@@ -108,7 +108,7 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
   const actions = useGalleryActions(gallery.id);
   const drive = useDriveStatus();
   const settings = useAppSettings();
-  const [wantsMark, setWantsMark] = useState(true);
+  const [wantsMark, setWantsMark] = useState<boolean | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const [folder, setFolder] = useState(gallery.drive_folder_id ? `https://drive.google.com/drive/folders/${gallery.drive_folder_id}` : "");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -117,36 +117,51 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
   const list = useMemo(() => photos.data ?? [], [photos.data]);
   const chosen = useMemo(() => list.filter((p) => p.selected), [list]);
   const shown = onlyChosen ? chosen : list;
-  // depois da primeira foto a galeria segue como começou
-  const marked = list.length ? hasWatermark(list[0]) : wantsMark;
+  const marked = wantsMark ?? (list.length ? list.every(hasWatermark) : true);
+  const pending = list.filter((p) => hasWatermark(p) !== marked);
+  // sem o original no Drive não dá para tirar a marca
+  const fixable = pending.filter((p) => marked || (p.drive_file_id && gallery.drive_folder_id));
+  const stuck = pending.length - fixable.length;
   const label = marked ? settings.data?.workspace_name?.trim() || "Uau Digital" : null;
 
   // três fotos por vez: rápido sem travar o navegador
-  const importAll = async (items: { name: string; driveFileId?: string; load: () => Promise<Blob> }[]) => {
-    const existing = new Set(list.map((p) => p.file_name));
-    const queue = items.filter((i) => !existing.has(i.name)).map((item, i) => ({ item, position: list.length + i }));
-    if (!queue.length) { toast.info("Essas fotos já estão na galeria"); return; }
-    const total = queue.length;
+  const processAll = async <T,>(items: T[], task: (item: T) => Promise<void>) => {
+    const queue = [...items];
     let done = 0;
     let failed = 0;
-    setProgress({ done, total });
+    setProgress({ done, total: items.length });
     const worker = async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
         try {
-          await addPhoto(gallery, { name: next.item.name, driveFileId: next.item.driveFileId, blob: await next.item.load(), position: next.position }, label);
+          await task(next);
         } catch (err) {
-          console.error(next.item.name, err);
+          console.error(err);
           failed += 1;
         }
         done += 1;
-        setProgress({ done, total });
+        setProgress({ done, total: items.length });
       }
     };
     await Promise.all([worker(), worker(), worker()]);
     setProgress(null);
     await actions.refresh();
-    if (failed) toast.error(`${failed} de ${total} fotos não entraram. Tente importar de novo.`);
-    else toast.success(`${total} fotos adicionadas`);
+    return failed;
+  };
+
+  const applyMark = async () => {
+    const failed = await processAll(fixable, (p) => restampPhoto(gallery, p, label));
+    if (failed) toast.error(`${failed} de ${fixable.length} fotos não mudaram. Tente de novo.`);
+    else toast.success(marked ? "Marca d'água colocada" : "Marca d'água retirada");
+  };
+
+  const importAll = async (items: { name: string; driveFileId?: string; load: () => Promise<Blob> }[]) => {
+    const existing = new Set(list.map((p) => p.file_name));
+    const queue = items.filter((i) => !existing.has(i.name)).map((item, i) => ({ item, position: list.length + i }));
+    if (!queue.length) { toast.info("Essas fotos já estão na galeria"); return; }
+    const failed = await processAll(queue, async ({ item, position }) =>
+      addPhoto(gallery, { name: item.name, driveFileId: item.driveFileId, blob: await item.load(), position }, label));
+    if (failed) toast.error(`${failed} de ${queue.length} fotos não entraram. Tente importar de novo.`);
+    else toast.success(`${queue.length} fotos adicionadas`);
   };
 
   const importDrive = async () => {
@@ -207,14 +222,22 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
       <div className="space-y-2 rounded-2xl border border-border/50 bg-muted/20 p-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <div className="flex items-center gap-2">
-            <Switch id="g-mark" checked={marked} onCheckedChange={setWantsMark} disabled={!!progress || !photos.data || list.length > 0} />
+            <Switch id="g-mark" checked={marked} onCheckedChange={setWantsMark} disabled={!!progress || !photos.data} />
             <Label htmlFor="g-mark">Marca d'água</Label>
           </div>
           <span className="text-xs text-muted-foreground">
-            {list.length
-              ? `Estas fotos ${marked ? "têm" : "não têm"} marca d'água. Para mudar, remova todas e importe de novo.`
-              : marked ? "O nome da agência vai gravado em cada foto." : "O cliente vai poder salvar as fotos sem a marca."}
+            {!list.length
+              ? marked ? "O nome da agência vai gravado em cada foto." : "O cliente vai poder salvar as fotos sem a marca."
+              : !pending.length
+                ? `Todas as fotos estão ${marked ? "com" : "sem"} marca d'água.`
+                : [
+                    fixable.length && `${fixable.length} fotos ainda estão ${marked ? "sem" : "com"} a marca. A escolha do cliente é mantida.`,
+                    stuck && `${stuck} vieram do computador: para tirar a marca delas, remova e envie de novo.`,
+                  ].filter(Boolean).join(" ")}
           </span>
+          {!!fixable.length && !progress && (
+            <Button type="button" size="sm" className="h-8" onClick={applyMark}>{marked ? "Colocar a marca" : "Tirar a marca"}</Button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Input className="min-w-[220px] flex-1" value={folder} onChange={(e) => setFolder(e.target.value)} placeholder="Cole o link da pasta do Drive" aria-label="Link da pasta do Drive" />
