@@ -27,6 +27,7 @@ import type { AdminSubTab } from "@/features/admin/AdminContainer";
 // Painéis carregados sob demanda (só o que a aba ativa precisa entra no bundle inicial).
 const PerformancePanel = lazy(() => import("@/features/performance/PerformancePanel").then((m) => ({ default: m.PerformancePanel })));
 const Magic2Panel = lazy(() => import("@/features/magic2/Magic2Panel").then((m) => ({ default: m.Magic2Panel })));
+const FotosPanel = lazy(() => import("@/features/fotos/FotosPanel").then((m) => ({ default: m.FotosPanel })));
 const DayViewPanel = lazy(() => import("@/features/dayview/DayViewPanel").then((m) => ({ default: m.DayViewPanel })));
 const MeuPainelPanel = lazy(() => import("@/features/meu-painel/MeuPainelPanel").then((m) => ({ default: m.MeuPainelPanel })));
 const AdminContainer = lazy(() => import("@/features/admin/AdminContainer").then((m) => ({ default: m.AdminContainer })));
@@ -358,6 +359,7 @@ const Index = () => {
     if (tab === "fin_despesas_detalhadas" && canSeeFinanceiro) return <FinDespesasDetalhadasTab />;
     if (tab === "fin_lancamentos" && canSeeFinanceiro) return <FinLancamentosTab />;
     if (tab === "metas" && canSeeFinanceiro) return <FinMetasTab />;
+    if (tab === "fotos") return <FotosPanel />;
     if (tab === "visao_do_dia") return <DayViewPanel />;
     // A aba Uau XP saiu do menu; links antigos caem no Meu Painel.
     if (tab === "recompensas") return <Navigate to="/" replace />;

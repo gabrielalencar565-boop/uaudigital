@@ -12,6 +12,7 @@ import CronogramaPublic from "./pages/CronogramaPublic";
 import AprovacaoPublic from "./pages/AprovacaoPublic";
 import RelatorioPublic from "./pages/RelatorioPublic";
 import AgendarPublic from "./pages/AgendarPublic";
+import GaleriaPublic from "./pages/GaleriaPublic";
 import FormularioPublic from "./pages/FormularioPublic";
 import HealthScorePublic from "./pages/HealthScorePublic";
 import Pending from "./pages/Pending";
@@ -52,6 +53,7 @@ function AppRoutes() {
         <Route path="/aprovacao/:token" element={<AprovacaoPublic />} />
         <Route path="/relatorio/:token" element={<RelatorioPublic />} />
         <Route path="/agendar/:token" element={<AgendarPublic />} />
+        <Route path="/galeria/:token" element={<GaleriaPublic />} />
         <Route path="/f/:slug" element={<FormularioPublic />} />
         <Route path="/privacidade" element={<PrivacyPolicy />} />
         <Route path="/exclusao-de-dados" element={<DataDeletion />} />

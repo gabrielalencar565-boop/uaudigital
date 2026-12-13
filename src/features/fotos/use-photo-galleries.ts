@@ -1,0 +1,184 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { makeGalleryImages } from "./watermark";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- tabelas novas, ainda fora dos tipos gerados
+const sb = supabase as any;
+const BUCKET = "photo-galleries";
+
+export type Gallery = {
+  id: string;
+  agency_id: string;
+  client_name: string;
+  title: string;
+  token: string;
+  drive_folder_id: string | null;
+  package_limit: number | null;
+  client_note: string | null;
+  submitted_at: string | null;
+  created_at: string;
+  total: number;
+  picked: number;
+};
+
+export type GalleryPhoto = {
+  id: string;
+  file_name: string;
+  preview_path: string;
+  thumb_path: string;
+  selected: boolean;
+  position: number;
+  thumbUrl: string;
+};
+
+export function useGalleries() {
+  return useQuery<Gallery[]>({
+    queryKey: ["photo_galleries"],
+    queryFn: async () => {
+      const { data, error } = await sb
+        .from("photo_galleries")
+        .select("*, photos:photo_gallery_photos(count), chosen:photo_gallery_photos(count)")
+        .eq("chosen.selected", true)
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return (data ?? []).map((row: Gallery & { photos: { count: number }[]; chosen: { count: number }[] }) => ({
+        ...row,
+        total: row.photos?.[0]?.count ?? 0,
+        picked: row.chosen?.[0]?.count ?? 0,
+      }));
+    },
+  });
+}
+
+async function fetchPhotos(galleryId: string): Promise<Omit<GalleryPhoto, "thumbUrl">[]> {
+  const all: Omit<GalleryPhoto, "thumbUrl">[] = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb
+      .from("photo_gallery_photos")
+      .select("id, file_name, preview_path, thumb_path, selected, position")
+      .eq("gallery_id", galleryId)
+      .order("position")
+      .order("file_name")
+      .range(from, from + 999);
+    if (error) throw error;
+    all.push(...(data ?? []));
+    if (!data || data.length < 1000) return all;
+  }
+}
+
+export function useGalleryPhotos(galleryId: string) {
+  return useQuery<GalleryPhoto[]>({
+    queryKey: ["photo_gallery_photos", galleryId],
+    queryFn: async () => {
+      const photos = await fetchPhotos(galleryId);
+      const urls = new Map<string, string>();
+      for (let i = 0; i < photos.length; i += 500) {
+        const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(photos.slice(i, i + 500).map((p) => p.thumb_path), 60 * 60 * 6);
+        if (error) throw error;
+        for (const s of data ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
+      }
+      return photos.map((p) => ({ ...p, thumbUrl: urls.get(p.thumb_path) ?? "" }));
+    },
+  });
+}
+
+export function useCreateGallery() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { client_name: string; title: string; package_limit: number | null }): Promise<string> => {
+      const { data, error } = await sb.from("photo_galleries").insert(input).select("id").single();
+      if (error) throw error;
+      return data.id;
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["photo_galleries"] }),
+  });
+}
+
+async function removeFiles(paths: string[]) {
+  for (let i = 0; i < paths.length; i += 100) await supabase.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+}
+
+export function useGalleryActions(galleryId: string) {
+  const qc = useQueryClient();
+  const refresh = () => Promise.all([
+    qc.invalidateQueries({ queryKey: ["photo_galleries"] }),
+    qc.invalidateQueries({ queryKey: ["photo_gallery_photos", galleryId] }),
+  ]);
+  return {
+    refresh,
+    removePhoto: async (photo: GalleryPhoto) => {
+      const { error } = await sb.from("photo_gallery_photos").delete().eq("id", photo.id);
+      if (error) throw error;
+      await removeFiles([photo.preview_path, photo.thumb_path]);
+      await refresh();
+    },
+    removeGallery: async () => {
+      const photos = await fetchPhotos(galleryId);
+      await removeFiles(photos.flatMap((p) => [p.preview_path, p.thumb_path]));
+      const { error } = await sb.from("photo_galleries").delete().eq("id", galleryId);
+      if (error) throw error;
+      await qc.invalidateQueries({ queryKey: ["photo_galleries"] });
+    },
+    reopen: async () => {
+      const { error } = await sb.from("photo_galleries").update({ submitted_at: null }).eq("id", galleryId);
+      if (error) throw error;
+      await refresh();
+    },
+  };
+}
+
+// a escolha "sem marca d'água" fica registrada no nome do arquivo, assim a galeria não mistura os dois tipos
+export const hasWatermark = (photo: { preview_path: string }) => !photo.preview_path.includes("-limpa");
+
+/** Reduz, carimba (se `label` vier) e guarda uma foto na galeria. */
+export async function addPhoto(gallery: Gallery, file: { name: string; blob: Blob; driveFileId?: string; position: number }, label: string | null) {
+  const { preview, thumb } = await makeGalleryImages(file.blob, label);
+  const base = `${gallery.agency_id}/${gallery.id}/${crypto.randomUUID()}${label ? "" : "-limpa"}`;
+  const paths = { preview_path: `${base}.jpg`, thumb_path: `${base}-mini.jpg` };
+  try {
+    for (const [path, blob] of [[paths.preview_path, preview], [paths.thumb_path, thumb]] as const) {
+      const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
+      if (error) throw error;
+    }
+    const { error } = await sb.from("photo_gallery_photos").insert({
+      gallery_id: gallery.id,
+      file_name: file.name,
+      drive_file_id: file.driveFileId ?? null,
+      position: file.position,
+      ...paths,
+    });
+    if (error) throw error;
+  } catch (err) {
+    await removeFiles([paths.preview_path, paths.thumb_path]);
+    throw err;
+  }
+}
+
+async function driveCall(body: Record<string, unknown>) {
+  const { data, error } = await supabase.functions.invoke("photo-gallery-drive", { body });
+  if (error) {
+    const detail = await (error as { context?: Response }).context?.json?.().catch(() => null);
+    throw new Error(detail?.error ?? "Não consegui falar com o Drive");
+  }
+  return data;
+}
+
+export function useDriveStatus() {
+  return useQuery<{ configured: boolean; email: string | null }>({
+    queryKey: ["photo_gallery_drive_status"],
+    queryFn: () => driveCall({ action: "status" }),
+    staleTime: 60_000,
+  });
+}
+
+export async function listDriveFolder(folder: string): Promise<{ folderId: string; files: { id: string; name: string }[] }> {
+  return driveCall({ action: "list", folder });
+}
+
+export async function downloadDrivePhoto(folderId: string, fileId: string): Promise<Blob> {
+  return driveCall({ action: "image", folderId, fileId });
+}
+
+export async function saveDriveFolder(galleryId: string, folderId: string) {
+  await sb.from("photo_galleries").update({ drive_folder_id: folderId }).eq("id", galleryId);
+}
