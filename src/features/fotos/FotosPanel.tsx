@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { ArrowLeft, Copy, ExternalLink, Heart, HardDrive, Images, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, Copy, ExternalLink, Heart, HardDrive, Images, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ import { useAppSettings } from "@/features/data/queries";
 import { cn } from "@/lib/utils";
 import {
   addPhoto, downloadDrivePhoto, listDriveFolder, saveDriveFolder, useCreateGallery, useDriveStatus,
-  useGalleries, useGalleryActions, useGalleryPhotos, hasWatermark, restampPhoto, type Gallery,
+  useGalleries, useGalleryActions, useGalleryPhotos, hasWatermark, restampPhoto, type Gallery, type GalleryFields,
 } from "./use-photo-galleries";
 
 const galleryLink = (token: string) => `${window.location.origin}/galeria/${token}`;
@@ -73,33 +73,47 @@ export function FotosPanel() {
 
 function CreateDialog({ open, onOpenChange, onCreated }: { open: boolean; onOpenChange: (v: boolean) => void; onCreated: (id: string) => void }) {
   const create = useCreateGallery();
-  const [name, setName] = useState("");
-  const [title, setTitle] = useState("");
-  const [limit, setLimit] = useState("");
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim()) return;
-    try {
-      const id = await create.mutateAsync({ client_name: name.trim(), title: title.trim(), package_limit: Number(limit) > 0 ? Math.floor(Number(limit)) : null });
-      setName(""); setTitle(""); setLimit("");
-      onOpenChange(false);
-      onCreated(id);
-    } catch (err) { toast.error(message(err)); }
-  };
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader><DialogTitle>Nova galeria</DialogTitle></DialogHeader>
-        <form onSubmit={submit} className="space-y-3">
-          <div className="space-y-1"><Label htmlFor="g-name">Nome do cliente</Label><Input id="g-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus required /></div>
-          <div className="space-y-1"><Label htmlFor="g-title">Ensaio (opcional)</Label><Input id="g-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Gestante, 15 anos…" /></div>
-          <div className="space-y-1"><Label htmlFor="g-limit">Fotos do pacote (opcional)</Label><Input id="g-limit" type="number" min={1} inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="Sem limite" /></div>
-          <Button type="submit" className="w-full" disabled={create.isPending}>Criar galeria</Button>
-        </form>
+        <GalleryForm action="Criar galeria" onSubmit={async (fields) => {
+          const id = await create.mutateAsync(fields);
+          onOpenChange(false);
+          onCreated(id);
+        }} />
       </DialogContent>
     </Dialog>
+  );
+}
+
+// o conteúdo do diálogo é desmontado ao fechar, então cada abertura parte dos valores atuais
+function GalleryForm({ initial, action, onSubmit }: { initial?: GalleryFields; action: string; onSubmit: (fields: GalleryFields) => Promise<void> }) {
+  const [name, setName] = useState(initial?.client_name ?? "");
+  const [title, setTitle] = useState(initial?.title ?? "");
+  const [limit, setLimit] = useState(initial?.package_limit ? String(initial.package_limit) : "");
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    setBusy(true);
+    try {
+      await onSubmit({ client_name: name.trim(), title: title.trim(), package_limit: Number(limit) > 0 ? Math.floor(Number(limit)) : null });
+    } catch (err) {
+      toast.error(message(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form onSubmit={submit} className="space-y-3">
+      <div className="space-y-1"><Label htmlFor="g-name">Nome do cliente</Label><Input id="g-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus required /></div>
+      <div className="space-y-1"><Label htmlFor="g-title">Ensaio (opcional)</Label><Input id="g-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Gestante, 15 anos…" /></div>
+      <div className="space-y-1"><Label htmlFor="g-limit">Fotos do pacote (opcional)</Label><Input id="g-limit" type="number" min={1} inputMode="numeric" value={limit} onChange={(e) => setLimit(e.target.value)} placeholder="Sem limite" /></div>
+      <Button type="submit" className="w-full" disabled={busy}>{action}</Button>
+    </form>
   );
 }
 
@@ -109,6 +123,7 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
   const drive = useDriveStatus();
   const settings = useAppSettings();
   const [wantsMark, setWantsMark] = useState<boolean | null>(null);
+  const [editing, setEditing] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const [folder, setFolder] = useState(gallery.drive_folder_id ? `https://drive.google.com/drive/folders/${gallery.drive_folder_id}` : "");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -184,7 +199,10 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="icon" onClick={onBack} aria-label="Voltar"><ArrowLeft className="h-4 w-4" /></Button>
         <div className="mr-auto min-w-0">
-          <h1 className="truncate text-xl font-bold">{gallery.client_name}</h1>
+          <div className="flex items-center gap-1">
+            <h1 className="truncate text-xl font-bold">{gallery.client_name}</h1>
+            <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0" onClick={() => setEditing(true)} aria-label="Editar nome"><Pencil className="h-3.5 w-3.5" /></Button>
+          </div>
           <p className="text-xs text-muted-foreground">{gallery.title || "Ensaio"}{gallery.package_limit ? ` · pacote de ${gallery.package_limit} fotos` : ""}</p>
         </div>
         <Button onClick={() => copy(galleryLink(gallery.token), "Link copiado")} disabled={!list.length}><Copy className="mr-1.5 h-4 w-4" /> Copiar link</Button>
@@ -203,6 +221,17 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
           </AlertDialogContent>
         </AlertDialog>
       </div>
+
+      <Dialog open={editing} onOpenChange={setEditing}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Editar galeria</DialogTitle></DialogHeader>
+          <GalleryForm action="Salvar" initial={gallery} onSubmit={async (fields) => {
+            await actions.update(fields);
+            setEditing(false);
+            toast.success("Galeria atualizada");
+          }} />
+        </DialogContent>
+      </Dialog>
 
       {gallery.submitted_at && (
         <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-success/40 bg-success/10 p-4">

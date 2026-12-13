@@ -83,10 +83,12 @@ export function useGalleryPhotos(galleryId: string) {
   });
 }
 
+export type GalleryFields = Pick<Gallery, "client_name" | "title" | "package_limit">;
+
 export function useCreateGallery() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: { client_name: string; title: string; package_limit: number | null }): Promise<string> => {
+    mutationFn: async (input: GalleryFields): Promise<string> => {
       const { data, error } = await sb.from("photo_galleries").insert(input).select("id").single();
       if (error) throw error;
       return data.id;
@@ -107,6 +109,11 @@ export function useGalleryActions(galleryId: string) {
   ]);
   return {
     refresh,
+    update: async (fields: GalleryFields) => {
+      const { error } = await sb.from("photo_galleries").update(fields).eq("id", galleryId);
+      if (error) throw error;
+      await refresh();
+    },
     removePhoto: async (photo: GalleryPhoto) => {
       const { error } = await sb.from("photo_gallery_photos").delete().eq("id", photo.id);
       if (error) throw error;
