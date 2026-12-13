@@ -23,6 +23,29 @@ function around(viewer: { list: Photo[]; index: number }, span: number) {
   return viewer.list.slice(start, viewer.index + span + 1).map((photo, i) => ({ photo, index: start + i, offset: start + i - viewer.index }));
 }
 
+/** Fotos da capa, trocando sozinhas. Saem espalhadas pelo ensaio, porque as vizinhas são quase iguais. */
+function CoverSlides({ photos }: { photos: Photo[] }) {
+  const [tick, setTick] = useState(0);
+  const total = Math.min(6, photos.length);
+  const slides = Array.from({ length: total }, (_, i) => photos[Math.floor((i * photos.length) / total)]);
+
+  useEffect(() => {
+    if (total < 2) return;
+    const timer = window.setInterval(() => setTick((t) => t + 1), 3500);
+    return () => window.clearInterval(timer);
+  }, [total]);
+
+  return (
+    <>
+      {slides.map((photo, i) => (i <= tick + 1 ? (
+        <img key={photo.id} src={photo.url} alt="" {...noSave}
+          className={cn("absolute inset-0 h-full w-full select-none object-cover object-[50%_25%] transition-opacity duration-1000 motion-reduce:transition-none",
+            i === tick % total ? "opacity-100" : "opacity-0")} />
+      ) : null))}
+    </>
+  );
+}
+
 const STEPS = [
   { icon: Eye, text: "Toque na foto para ver grande" },
   { icon: Heart, text: "Marque no coração as que você gostou" },
@@ -113,19 +136,20 @@ export default function GaleriaPublic() {
   const about = [data.title, `${data.photos.length} fotos`].filter(Boolean).join(" · ");
 
   if (!locked && !started) {
+    // tela em pé (celular, tablet): foto em cima e texto embaixo; tela deitada: foto de um lado e texto do outro
     return (
-      <div className="mx-auto flex min-h-svh max-w-md flex-col bg-background text-foreground">
-        <div className="relative min-h-[46svh] flex-1 overflow-hidden bg-muted">
-          {data.photos[0] && <img src={data.photos[0].url} alt="" className="absolute inset-0 h-full w-full select-none object-cover" {...noSave} />}
-          <div className="absolute inset-x-0 bottom-0 bg-black/50 px-5 py-4 text-white">
-            <p className="text-xs">{data.agencyName}</p>
-            <h1 className="font-serif text-3xl leading-tight">{data.clientName}</h1>
+      <div className="flex min-h-svh flex-col bg-background text-foreground md:landscape:flex-row">
+        <div className="relative min-h-[46svh] flex-1 overflow-hidden bg-muted md:landscape:aspect-[2/3] md:landscape:h-svh md:landscape:max-w-[55%] md:landscape:flex-none">
+          <CoverSlides photos={data.photos} />
+          <div className="absolute inset-x-0 bottom-0 bg-black/50 px-5 py-4 text-white md:landscape:px-8 md:landscape:py-6">
+            <p className="text-xs md:landscape:text-sm">{data.agencyName}</p>
+            <h1 className="text-3xl font-bold leading-tight md:landscape:text-4xl">{data.clientName}</h1>
             <p className="text-sm">{about}</p>
           </div>
         </div>
-        <div className="px-6 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] pt-5">
-          <h2 className="text-center font-serif text-xl">Hora de escolher as suas favoritas</h2>
-          <p className="mt-1.5 text-center text-sm text-muted-foreground">Estas fotos ainda não foram editadas. Marque as que mais gostou.</p>
+        <div className="mx-auto w-full max-w-md px-6 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] pt-5 md:landscape:m-auto md:landscape:max-w-lg md:landscape:px-10">
+          <h2 className="text-center text-xl font-bold md:landscape:text-3xl">Hora de escolher as suas favoritas</h2>
+          <p className="mt-1.5 text-center text-sm text-muted-foreground md:landscape:text-base">Estas fotos ainda não foram editadas. Marque as que mais gostou.</p>
           <ol className="mt-4 space-y-2.5">
             {STEPS.map(({ icon: Icon, text }) => (
               <li key={text} className="flex items-center gap-3 text-sm">
@@ -147,7 +171,7 @@ export default function GaleriaPublic() {
     <div className="min-h-svh bg-background pb-32 text-foreground">
       <header className="mx-auto max-w-5xl px-3 pb-2.5 pt-5">
         <div className="flex items-baseline justify-between gap-3">
-          <h1 className="truncate font-serif text-2xl">{data.clientName}</h1>
+          <h1 className="truncate text-2xl font-bold">{data.clientName}</h1>
           <span className="shrink-0 text-xs text-muted-foreground">{data.photos.length} fotos</span>
         </div>
         {locked ? (
