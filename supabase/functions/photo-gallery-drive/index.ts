@@ -3,6 +3,7 @@
 //   { action: "status" }                    -> { configured, email }
 //   { action: "list", folder }              -> { folderId, files: [{ id, name }] }
 //   { action: "image", folderId, fileId }   -> a foto reduzida (o navegador carimba a marca d'água)
+//   { action: "original", folderId, fileId } -> o arquivo original, para baixar as fotos escolhidas
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -108,7 +109,7 @@ Deno.serve(async (req) => {
       return json({ folderId, files });
     }
 
-    if (payload.action === "image") {
+    if (payload.action === "image" || payload.action === "original") {
       const folderId = driveId(String(payload.folderId ?? ""));
       const fileId = driveId(String(payload.fileId ?? ""));
       if (!folderId || !fileId) return json({ error: "invalid_id" }, 400);
@@ -117,7 +118,7 @@ Deno.serve(async (req) => {
       const file = await meta.json();
       if (!file.parents?.includes(folderId) || !String(file.mimeType).startsWith("image/")) return json({ error: "forbidden" }, 403);
       // o próprio Drive entrega a foto já reduzida; o original só é baixado se ele não tiver miniatura
-      let image = file.thumbnailLink ? await fetch(String(file.thumbnailLink).replace(/=s\d+$/, "=s1600"), { headers }) : null;
+      let image = payload.action === "image" && file.thumbnailLink ? await fetch(String(file.thumbnailLink).replace(/=s\d+$/, "=s1600"), { headers }) : null;
       if (!image?.ok) image = await fetch(`${DRIVE}/${fileId}?alt=media&supportsAllDrives=true`, { headers });
       if (!image.ok) return json({ error: "Não consegui baixar a foto." }, 502);
       // octet-stream: é o que faz o supabase-js devolver os bytes (Blob) no navegador

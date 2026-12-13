@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { format, parseISO } from "date-fns";
-import { ArrowLeft, Copy, ExternalLink, Heart, HardDrive, Images, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
+import { ArrowLeft, ChevronDown, Copy, Download, ExternalLink, Heart, HardDrive, Images, Pencil, Plus, RotateCcw, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +15,7 @@ import { useAppSettings } from "@/features/data/queries";
 import { cn } from "@/lib/utils";
 import {
   addPhoto, downloadDrivePhoto, listDriveFolder, saveDriveFolder, useCreateGallery, useDriveStatus,
-  useGalleries, useGalleryActions, useGalleryPhotos, hasWatermark, restampPhoto, type Gallery, type GalleryFields,
+  useGalleries, useGalleryActions, useGalleryPhotos, hasWatermark, restampPhoto, downloadPhotos, type Gallery, type GalleryFields,
 } from "./use-photo-galleries";
 
 const galleryLink = (token: string) => `${window.location.origin}/galeria/${token}`;
@@ -128,6 +128,8 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
   const [folder, setFolder] = useState(gallery.drive_folder_id ? `https://drive.google.com/drive/folders/${gallery.drive_folder_id}` : "");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [onlyChosen, setOnlyChosen] = useState(!!gallery.submitted_at);
+  const [downloaded, setDownloaded] = useState<number | null>(null);
+  const [toolsOpen, setToolsOpen] = useState(false);
 
   const list = useMemo(() => photos.data ?? [], [photos.data]);
   const chosen = useMemo(() => list.filter((p) => p.selected), [list]);
@@ -138,6 +140,8 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
   const fixable = pending.filter((p) => marked || (p.drive_file_id && gallery.drive_folder_id));
   const stuck = pending.length - fixable.length;
   const label = marked ? settings.data?.workspace_name?.trim() || "Uau Digital" : null;
+  // depois que o cliente envia, importação e marca d'água ficam recolhidas para dar destaque à escolha
+  const showTools = !gallery.submitted_at || toolsOpen || !!progress;
 
   // três fotos por vez: rápido sem travar o navegador
   const processAll = async <T,>(items: T[], task: (item: T) => Promise<void>) => {
@@ -192,6 +196,20 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
     }
   };
 
+  const downloadChosen = async () => {
+    setDownloaded(0);
+    try {
+      const { failed, reduced } = await downloadPhotos(gallery, chosen, setDownloaded);
+      if (failed) toast.error(`${failed} de ${chosen.length} fotos não baixaram. Tente de novo.`);
+      if (reduced) toast.warning(`${reduced} foto(s) enviadas do computador saíram em tamanho reduzido. O original está no seu computador.`);
+      if (!failed && !reduced) toast.success("Fotos baixadas");
+    } catch (err) {
+      toast.error(message(err));
+    } finally {
+      setDownloaded(null);
+    }
+  };
+
   const run = (task: () => Promise<unknown>, ok: string) => task().then(() => toast.success(ok), (err) => toast.error(message(err)));
 
   return (
@@ -234,21 +252,33 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
       </Dialog>
 
       {gallery.submitted_at && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-success/40 bg-success/10 p-4">
-          <div className="mr-auto">
-            <p className="font-semibold">Cliente escolheu {chosen.length} fotos</p>
-            <p className="text-xs text-muted-foreground">
-              Enviado em {format(parseISO(gallery.submitted_at), "dd/MM 'às' HH:mm")}
-              {gallery.package_limit && chosen.length > gallery.package_limit ? ` · ${chosen.length - gallery.package_limit} extra` : ""}
-            </p>
-            {gallery.client_note && <p className="mt-1 whitespace-pre-wrap text-sm">“{gallery.client_note}”</p>}
+        <>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-sidebar/25 bg-sidebar/10 p-5">
+            <span className="text-5xl font-bold leading-none tabular-nums">{chosen.length}</span>
+            <div className="mr-auto min-w-0">
+              <p className="font-semibold">fotos escolhidas</p>
+              <p className="text-xs text-muted-foreground">
+                Enviadas em {format(parseISO(gallery.submitted_at), "dd/MM 'às' HH:mm")}
+                {gallery.package_limit && chosen.length > gallery.package_limit ? ` · ${chosen.length - gallery.package_limit} extra` : ""}
+              </p>
+            </div>
+            <Button size="lg" className="w-full sm:w-auto" onClick={downloadChosen} disabled={downloaded !== null || !chosen.length}>
+              <Download className="mr-2 h-5 w-5" />
+              {downloaded === null ? "Baixar todas" : `Baixando ${downloaded} de ${chosen.length}…`}
+            </Button>
+            {gallery.client_note && <p className="w-full whitespace-pre-wrap text-sm">“{gallery.client_note}”</p>}
           </div>
-          <Button size="sm" onClick={() => copy(chosen.map((p) => p.file_name).join("\n"), "Nomes copiados")}><Copy className="mr-1.5 h-3.5 w-3.5" /> Copiar nomes</Button>
-          <Button size="sm" variant="outline" onClick={() => run(actions.reopen, "O cliente já pode escolher de novo")}><RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Reabrir</Button>
-        </div>
+          <div className="flex flex-wrap items-center gap-1">
+            <Button size="sm" variant="ghost" onClick={() => copy(chosen.map((p) => p.file_name).join("\n"), "Nomes copiados")}><Copy className="mr-1.5 h-3.5 w-3.5" /> Copiar nomes</Button>
+            <Button size="sm" variant="ghost" onClick={() => run(actions.reopen, "O cliente já pode escolher de novo")}><RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Reabrir escolha</Button>
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setToolsOpen((v) => !v)} aria-expanded={showTools}>
+              Fotos e marca d'água <ChevronDown className={cn("ml-1.5 h-3.5 w-3.5 transition-transform", showTools && "rotate-180")} />
+            </Button>
+          </div>
+        </>
       )}
 
-      <div className="space-y-2 rounded-2xl border border-border/50 bg-muted/20 p-3">
+      <div hidden={!showTools} className="space-y-2 rounded-2xl border border-border/50 bg-muted/20 p-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <div className="flex items-center gap-2">
             <Switch id="g-mark" checked={marked} onCheckedChange={setWantsMark} disabled={!!progress || !photos.data} />
