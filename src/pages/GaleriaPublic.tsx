@@ -17,6 +17,12 @@ type GalleryData = {
 const call = (body: Record<string, unknown>) => supabase.functions.invoke("public-photo-gallery", { body });
 const noSave = { draggable: false, onContextMenu: (e: React.MouseEvent) => e.preventDefault() };
 
+/** A foto atual e as vizinhas, com a distância de cada uma até ela. */
+function around(viewer: { list: Photo[]; index: number }, span: number) {
+  const start = Math.max(0, viewer.index - span);
+  return viewer.list.slice(start, viewer.index + span + 1).map((photo, i) => ({ photo, index: start + i, offset: start + i - viewer.index }));
+}
+
 const STEPS = [
   { icon: Eye, text: "Toque na foto para ver grande" },
   { icon: Heart, text: "Marque no coração as que você gostou" },
@@ -32,6 +38,7 @@ export default function GaleriaPublic() {
   const [viewer, setViewer] = useState<{ list: Photo[]; index: number } | null>(null);
   const [started, setStarted] = useState(false);
   const [onlyPicked, setOnlyPicked] = useState(false);
+  const [drag, setDrag] = useState(0);
   const [reviewing, setReviewing] = useState(false);
   const [note, setNote] = useState("");
   const [sending, setSending] = useState(false);
@@ -185,22 +192,53 @@ export default function GaleriaPublic() {
         </footer>
       )}
 
-      {current && (
-        <div className="fixed inset-0 z-20 flex flex-col bg-black text-white">
+      {viewer && current && (
+        <div className="fixed inset-0 z-20 flex flex-col overflow-hidden bg-black text-white">
           <div className="flex items-center justify-between px-4 py-3 text-sm">
             <span>Foto {viewer!.index + 1} de {viewer!.list.length}</span>
             <span className="text-white/60">{counter}</span>
             <button type="button" onClick={() => setViewer(null)} aria-label="Fechar" className="grid h-9 w-9 place-items-center rounded-full bg-white/10"><X className="h-4 w-4" /></button>
           </div>
-          <div className="flex min-h-0 flex-1 items-center justify-center"
-            onTouchStart={(e) => { touchX.current = e.touches[0].clientX; }}
+          <div className="relative min-h-0 flex-1 touch-pan-y touch-pinch-zoom"
+            onTouchStart={(e) => {
+              // com a foto ampliada pelos dedos, arrastar serve para olhar os detalhes, não para passar
+              const zoomed = (window.visualViewport?.scale ?? 1) > 1.01;
+              touchX.current = e.touches.length === 1 && !zoomed ? e.touches[0].clientX : null;
+            }}
+            onTouchMove={(e) => {
+              if (touchX.current === null) return;
+              if (e.touches.length > 1) { touchX.current = null; setDrag(0); return; }
+              setDrag(e.touches[0].clientX - touchX.current);
+            }}
             onTouchEnd={(e) => {
               if (touchX.current === null) return;
               const dx = e.changedTouches[0].clientX - touchX.current;
               touchX.current = null;
+              setDrag(0);
               if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1);
-            }}>
-            <img src={current.url} alt={`Foto ${viewer!.index + 1}`} className="max-h-full max-w-full select-none object-contain" {...noSave} />
+            }}
+            onTouchCancel={() => { touchX.current = null; setDrag(0); }}>
+            {around(viewer, 2).map(({ photo, index, offset }) => (
+              <div key={photo.id} aria-hidden={offset !== 0} onClick={() => offset && step(offset)}
+                className={cn("absolute inset-y-0 left-1/2 flex w-[76%] max-w-md items-center justify-center motion-reduce:transition-none",
+                  !drag && "transition-[transform,opacity] duration-300 ease-out", Math.abs(offset) > 1 && "pointer-events-none")}
+                style={{
+                  transform: `translateX(calc(${-50 + offset * 93}% + ${drag}px)) scale(${offset ? 0.82 : 1})`,
+                  opacity: !offset ? 1 : Math.abs(offset) === 1 ? 0.4 : 0,
+                }}>
+                <img src={photo.url} alt={offset ? "" : `Foto ${index + 1}`} className="max-h-full max-w-full select-none rounded-xl object-contain" {...noSave} />
+              </div>
+            ))}
+          </div>
+          <div className="relative mt-3 h-14 shrink-0">
+            {around(viewer, 4).map(({ photo, index, offset }) => (
+              <button key={photo.id} type="button" aria-label={`Ir para a foto ${index + 1}`} aria-current={!offset} onClick={() => setViewer({ ...viewer, index })}
+                className={cn("absolute left-1/2 top-1 h-12 w-9 overflow-hidden rounded-md transition-transform duration-300 motion-reduce:transition-none", offset ? "opacity-55" : "ring-2 ring-white")}
+                style={{ transform: `translateX(calc(-50% + ${offset * 42}px)) scale(${offset ? 1 : 1.15})` }}>
+                <img src={photo.thumb} alt="" className="h-full w-full select-none object-cover" {...noSave} />
+                {picked.has(photo.id) && <span className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-sidebar ring-1 ring-white" />}
+              </button>
+            ))}
           </div>
           <div className="flex items-center justify-between gap-3 px-4 pb-[calc(env(safe-area-inset-bottom,0px)+1rem)] pt-3">
             <button type="button" onClick={() => step(-1)} aria-label="Foto anterior" className="grid h-11 w-11 place-items-center rounded-full bg-white/10"><ChevronLeft className="h-5 w-5" /></button>
