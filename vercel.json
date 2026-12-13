@@ -12,6 +12,12 @@
     }
   ],
   "rewrites": [
+    {
+      "source": "/galeria/:token",
+      "has": [{ "type": "header", "key": "user-agent", "value": "(?:WhatsApp/.*|.*(?:facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|LinkedInBot|Discordbot).*)" }],
+      "missing": [{ "type": "query", "key": "abrir" }],
+      "destination": "/api/galeria-preview?token=:token"
+    },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

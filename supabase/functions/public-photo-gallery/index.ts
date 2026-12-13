@@ -34,6 +34,22 @@ Deno.serve(async (req) => {
       .eq("token", token)
       .maybeSingle();
     if (!gallery) return json({ error: "not_found" }, 404);
+    const agencyName = async () =>
+      (await db.from("agencies").select("name").eq("id", gallery.agency_id).maybeSingle()).data?.name ?? "";
+
+    // prévia do link (WhatsApp): só o nome e a primeira foto, sem assinar a galeria inteira
+    if (payload.action === "preview") {
+      const { data: first } = await db
+        .from("photo_gallery_photos")
+        .select("thumb_path")
+        .eq("gallery_id", gallery.id)
+        .order("position")
+        .order("file_name")
+        .limit(1)
+        .maybeSingle();
+      const signed = first ? await db.storage.from(BUCKET).createSignedUrl(first.thumb_path, 60 * 60 * 24 * 7) : null;
+      return json({ clientName: gallery.client_name, agencyName: await agencyName(), image: signed?.data?.signedUrl ?? null });
+    }
 
     // PostgREST devolve no máximo 1000 linhas por vez
     const photos: { id: string; preview_path: string; thumb_path: string; selected: boolean }[] = [];
@@ -58,9 +74,8 @@ Deno.serve(async (req) => {
         if (error) throw error;
         for (const s of data ?? []) if (s.path && s.signedUrl) urls.set(s.path, s.signedUrl);
       }
-      const { data: agency } = await db.from("agencies").select("name").eq("id", gallery.agency_id).maybeSingle();
       return json({
-        agencyName: agency?.name ?? "",
+        agencyName: await agencyName(),
         clientName: gallery.client_name,
         title: gallery.title,
         packageLimit: gallery.package_limit,

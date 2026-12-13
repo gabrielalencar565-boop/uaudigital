@@ -24,6 +24,7 @@ export type Gallery = {
 export type GalleryPhoto = {
   id: string;
   file_name: string;
+  drive_file_id: string | null;
   preview_path: string;
   thumb_path: string;
   selected: boolean;
@@ -55,7 +56,7 @@ async function fetchPhotos(galleryId: string): Promise<Omit<GalleryPhoto, "thumb
   for (let from = 0; ; from += 1000) {
     const { data, error } = await sb
       .from("photo_gallery_photos")
-      .select("id, file_name, preview_path, thumb_path, selected, position")
+      .select("id, file_name, drive_file_id, preview_path, thumb_path, selected, position")
       .eq("gallery_id", galleryId)
       .order("position")
       .order("file_name")
@@ -130,28 +131,51 @@ export function useGalleryActions(galleryId: string) {
 // a escolha "sem marca d'água" fica registrada no nome do arquivo, assim a galeria não mistura os dois tipos
 export const hasWatermark = (photo: { preview_path: string }) => !photo.preview_path.includes("-limpa");
 
-/** Reduz, carimba (se `label` vier) e guarda uma foto na galeria. */
-export async function addPhoto(gallery: Gallery, file: { name: string; blob: Blob; driveFileId?: string; position: number }, label: string | null) {
-  const { preview, thumb } = await makeGalleryImages(file.blob, label);
+type Paths = { preview_path: string; thumb_path: string };
+
+/** Gera as duas cópias, sobe e grava os caminhos; se algo falhar, não deixa arquivo solto. */
+async function saveCopies(gallery: Gallery, source: Blob, label: string | null, persist: (paths: Paths) => PromiseLike<{ error: unknown }>) {
+  const { preview, thumb } = await makeGalleryImages(source, label);
   const base = `${gallery.agency_id}/${gallery.id}/${crypto.randomUUID()}${label ? "" : "-limpa"}`;
-  const paths = { preview_path: `${base}.jpg`, thumb_path: `${base}-mini.jpg` };
+  const paths: Paths = { preview_path: `${base}.jpg`, thumb_path: `${base}-mini.jpg` };
   try {
     for (const [path, blob] of [[paths.preview_path, preview], [paths.thumb_path, thumb]] as const) {
       const { error } = await supabase.storage.from(BUCKET).upload(path, blob, { contentType: "image/jpeg" });
       if (error) throw error;
     }
-    const { error } = await sb.from("photo_gallery_photos").insert({
-      gallery_id: gallery.id,
-      file_name: file.name,
-      drive_file_id: file.driveFileId ?? null,
-      position: file.position,
-      ...paths,
-    });
+    const { error } = await persist(paths);
     if (error) throw error;
   } catch (err) {
     await removeFiles([paths.preview_path, paths.thumb_path]);
     throw err;
   }
+}
+
+/** Reduz, carimba (se `label` vier) e guarda uma foto na galeria. */
+export async function addPhoto(gallery: Gallery, file: { name: string; blob: Blob; driveFileId?: string; position: number }, label: string | null) {
+  await saveCopies(gallery, file.blob, label, (paths) =>
+    sb.from("photo_gallery_photos").insert({
+      gallery_id: gallery.id,
+      file_name: file.name,
+      drive_file_id: file.driveFileId ?? null,
+      position: file.position,
+      ...paths,
+    }));
+}
+
+/** Refaz as cópias com ou sem marca, sem mexer no que o cliente escolheu. */
+export async function restampPhoto(gallery: Gallery, photo: GalleryPhoto, label: string | null) {
+  // para colocar a marca basta a cópia já guardada; para tirar, só buscando de novo no Drive
+  let source: Blob;
+  if (label) {
+    const { data, error } = await supabase.storage.from(BUCKET).download(photo.preview_path);
+    if (error) throw error;
+    source = data;
+  } else {
+    source = await downloadDrivePhoto(gallery.drive_folder_id!, photo.drive_file_id!);
+  }
+  await saveCopies(gallery, source, label, (paths) => sb.from("photo_gallery_photos").update(paths).eq("id", photo.id));
+  await removeFiles([photo.preview_path, photo.thumb_path]);
 }
 
 async function driveCall(body: Record<string, unknown>) {
