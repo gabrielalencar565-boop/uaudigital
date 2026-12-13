@@ -210,6 +210,54 @@ export async function downloadDrivePhoto(folderId: string, fileId: string): Prom
   return driveCall({ action: "image", folderId, fileId });
 }
 
+// um zip a cada 60 fotos: os originais são grandes e o navegador não aguenta todos de uma vez
+const PER_ZIP = 60;
+
+function saveFile(blob: Blob, name: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = name;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+/** Baixa as fotos em zip: o original do Drive ou, para as enviadas do computador, a cópia guardada. */
+export async function downloadPhotos(gallery: Gallery, photos: GalleryPhoto[], onProgress: (done: number) => void) {
+  const JSZip = (await import("jszip")).default;
+  const parts = Math.ceil(photos.length / PER_ZIP);
+  const name = gallery.client_name.replace(/[\\/:*?"<>|]/g, "-");
+  let done = 0;
+  let failed = 0;
+  let reduced = 0;
+  for (let part = 0; part < parts; part++) {
+    const zip = new JSZip();
+    const queue = photos.slice(part * PER_ZIP, (part + 1) * PER_ZIP);
+    let added = 0;
+    const worker = async () => {
+      for (let photo = queue.shift(); photo; photo = queue.shift()) {
+        try {
+          if (photo.drive_file_id && gallery.drive_folder_id) {
+            zip.file(photo.file_name, await driveCall({ action: "original", folderId: gallery.drive_folder_id, fileId: photo.drive_file_id }));
+          } else {
+            const { data, error } = await supabase.storage.from(BUCKET).download(photo.preview_path);
+            if (error) throw error;
+            zip.file(photo.file_name, data);
+            reduced += 1;
+          }
+          added += 1;
+        } catch (err) {
+          console.error(err);
+          failed += 1;
+        }
+        onProgress(++done);
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    if (added) saveFile(await zip.generateAsync({ type: "blob" }), `${name} - escolhidas${parts > 1 ? ` ${part + 1} de ${parts}` : ""}.zip`);
+  }
+  return { failed, reduced };
+}
+
 export async function saveDriveFolder(galleryId: string, folderId: string) {
   await sb.from("photo_galleries").update({ drive_folder_id: folderId }).eq("id", galleryId);
 }
