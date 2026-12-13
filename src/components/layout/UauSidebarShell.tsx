@@ -2,7 +2,7 @@ import { PropsWithChildren, useEffect, useMemo, useState } from "react";
 import { normalizeAvatarUrl } from "@/lib/avatar-url";
 import {
   CalendarDays, ChevronDown, CircleHelp, FileSpreadsheet, Receipt, Target, TrendingUp, Trophy,
-  Users, PanelLeftClose, ArrowRightLeft, House, ListChecks, Sun, ChartPie, Wallet, Handshake, Instagram, SlidersHorizontal } from
+  Users, PanelLeftClose, ArrowRightLeft, House, ListChecks, Sun, ChartPie, Wallet, Handshake, Instagram, SlidersHorizontal, Images } from
   "lucide-react";
 import { toast } from "sonner";
 import { useAppSettings } from "@/features/data/queries";
@@ -60,6 +60,7 @@ export type MainTab =
 "conversas" |
 "comercial" |
 "instagram_automacoes" |
+"fotos" |
 "resultados" |
 "clientes" |
 "ajuda" |
@@ -116,6 +117,7 @@ const NAV: NavEntry[] = [
   { key: "fin_lancamentos", label: "Lançamentos", icon: ArrowRightLeft },
   { key: "metas", label: "Metas", icon: TrendingUp }]
 },
+  { key: "fotos", label: "Fotos", icon: Images },
   { key: "comercial", label: "Comercial", icon: Handshake, adminOnly: true },
   { key: "instagram_automacoes", label: "UauChat", icon: Instagram, adminOnly: true },
   { key: "ajuda", label: "Ajuda", icon: CircleHelp }];
