@@ -308,6 +308,30 @@ em { font-style: normal; color: var(--lilac); }
 .virada__side .muted { font-size: 15px; }
 @media (min-width: 860px) { .virada { grid-template-columns: 1.4fr 1fr; gap: 56px; } }
 
+
+/* ---------- 2. A verdade: manifesto + comparação ---------- */
+.manifesto { text-align: center; }
+.manifesto__big { max-width: 960px; margin: 0 auto 24px; font-size: clamp(44px, 10.5vw, 112px); font-weight: 500; line-height: .98; letter-spacing: -.055em; }
+.manifesto__big s { position: relative; text-decoration: none; color: var(--muted); }
+.manifesto__big s::after { content: ""; position: absolute; left: -2%; right: -2%; top: 52%; height: .08em; background: var(--yellow); transform: rotate(-3deg); }
+.manifesto__big em { font-weight: 600; }
+.manifesto .muted { max-width: 560px; margin: 0 auto; font-size: 18px; }
+.vs { margin-top: 96px; }
+.vs__title { max-width: 760px; margin-bottom: 30px; font-size: clamp(28px, 6.4vw, 46px); font-weight: 500; line-height: 1.06; letter-spacing: -.04em; }
+.vs__title em { font-weight: 600; }
+.vs__grid { display: grid; gap: 12px; }
+.vs__col { padding: 28px 24px; border-radius: 20px; }
+.vs__col h4 { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.vs__col h4 span { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; font-size: 15px; }
+.vs__col li { padding: 12px 0; border-top: 1px solid var(--line); }
+.vs__col--a { background: var(--card); border: 1px solid var(--line); color: var(--muted); }
+.vs__col--a h4 { color: var(--ink); }
+.vs__col--a h4 span { background: #2a2532; color: var(--muted); }
+.vs__col--b { background: var(--grad); color: #fff; }
+.vs__col--b h4 span { background: var(--yellow); color: #17141F; }
+.vs__col--b li { border-color: rgba(255,255,255,.18); }
+@media (min-width: 760px) { .vs__grid { grid-template-columns: 1fr 1fr; gap: 16px; } .vs__col { padding: 36px 34px; } }
+
 /* =========================================================================
    Modo de edição (só aparece com ?editar no endereço ou para o dono no link do Claude)
    ========================================================================= */
