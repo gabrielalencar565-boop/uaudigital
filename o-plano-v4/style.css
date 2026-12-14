@@ -297,6 +297,17 @@ em { font-style: normal; color: var(--lilac); }
   .people__cap::after { bottom: 16px; }
 }
 
+
+/* ---------- Virada 2027 (título à esquerda, destaque à direita) ---------- */
+.virada { display: grid; gap: 24px; align-items: end; margin-bottom: 34px; }
+.virada .h2 { margin-bottom: 0; }
+.virada__side { display: grid; gap: 14px; }
+.virada__card { padding: 24px; border-radius: 18px; background: var(--grad); box-shadow: 0 30px 60px -30px rgba(99,49,182,.8); }
+.virada__card p { font-size: clamp(20px, 4.6vw, 26px); font-weight: 500; line-height: 1.2; letter-spacing: -.02em; color: #fff; }
+.virada__card b { font-weight: 700; color: var(--yellow); }
+.virada__side .muted { font-size: 15px; }
+@media (min-width: 860px) { .virada { grid-template-columns: 1.4fr 1fr; gap: 56px; } }
+
 /* =========================================================================
    Modo de edição (só aparece com ?editar no endereço ou para o dono no link do Claude)
    ========================================================================= */
