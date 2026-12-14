@@ -5,11 +5,11 @@
 /* CONFIGURAÇÃO — edite só este bloco ------------------------------------- */
 const CONFIG = {
   checkoutUrl: "https://pay.kiwify.com.br/lKHivkvess",          // ex.: "https://pay.kiwify.com.br/XXXXXXX"
-  installments: "[12x de R$ X]",         // ex.: "12x de R$ 19,70"
-  cashPrice: "[PREÇO DE ABERTURA]",      // ex.: "R$ 197"
+  installments: "12x de R$ 10,03",         // ex.: "12x de R$ 19,70"
+  cashPrice: "R$ 97",      // ex.: "R$ 197"
   normalPrice: "[PREÇO NORMAL]",         // ex.: "R$ 297"
   deadline: "[DATA]",                    // ex.: "30/11"
-  guarantee: "[7 DIAS]",                 // ex.: "7 dias"
+  guarantee: "7 dias",                 // ex.: "7 dias"
   // Vídeo de apresentação: embed do YouTube/Vimeo ou arquivo .mp4. Vazio = botão escondido.
   videoEmbedUrl: "",
   // Repassa utm_*, src, sck e fbclid da URL da página para o checkout.
