@@ -28,6 +28,8 @@ import { AnnualDashboard } from "@/features/performance/components/AnnualDashboa
 
 import { useNow } from "@/hooks/use-now";
 import { scoreMonthOf } from "./lib/score-month";
+import { annualRankingYear, isAnnualRankingLocked } from "./lib/annual-reveal";
+import { AnnualRankingLock } from "@/features/performance/components/AnnualRankingLock";
  
  function initials(name: string) {
    return name.split(" ").filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
@@ -74,6 +76,11 @@ const TOTAL_POINTS = 27;
   const [tab, setTab] = useState<"mensal" | "anual" | "relatorio">("mensal");
    const [editUserId, setEditUserId] = useState<string | null>(null);
    const [editValues, setEditValues] = useState<Partial<ScoreRow>>({});
+
+  const annualYear = annualRankingYear(now);
+  // "Revelar agora" vale só para esta tela, até recarregar
+  const [revealed, setRevealed] = useState(false);
+  const annualLocked = !revealed && isAnnualRankingLocked(now);
 
   const [reportYear, setReportYear] = useState(currentYear);
   const [reportMonth, setReportMonth] = useState(currentMonth);
@@ -146,9 +153,10 @@ const TOTAL_POINTS = 27;
    });
  
    const annualQ = useQuery({
-     queryKey: ["performance_scores_annual", year],
+     queryKey: ["performance_scores_annual", annualYear],
+     enabled: !annualLocked,
      queryFn: async () => {
-       const { data, error } = await supabase.from("performance_scores").select("*").eq("year", year).order("month");
+       const { data, error } = await supabase.from("performance_scores").select("*").eq("year", annualYear).order("month");
        if (error) throw error;
        return (data ?? []) as ScoreRow[];
      },
@@ -466,66 +474,76 @@ const TOTAL_POINTS = 27;
 
 
             {/* Painel Anual Acumulado */}
-            <AnnualShowcasePanel
-              scores={annualQ.data ?? []}
-              team={teamQ.data ?? []}
-              teamById={teamById}
-            />
+            {annualLocked ? (
+              <AnnualRankingLock isAdmin={isAdmin} onReveal={() => setRevealed(true)} />
+            ) : (
+              <AnnualShowcasePanel
+                scores={annualQ.data ?? []}
+                team={teamQ.data ?? []}
+                teamById={teamById}
+              />
+            )}
          </TabsContent>
  
           <TabsContent value="anual" className="mt-6">
-            <Card>
-             <CardHeader>
-               <CardTitle className="flex items-center gap-2">
-                 <Trophy className="h-5 w-5" />
-                 Ranking Anual {year}
-               </CardTitle>
-               <CardDescription>Total acumulado • Média mensal • Meses em High Performance</CardDescription>
-             </CardHeader>
-             <CardContent>
-               <div className="space-y-3">
-                 {annualRank.map((row, idx) => {
-                   const member = teamById.get(row.user_id);
-                   const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : null;
+            {annualLocked ? (
+              <AnnualRankingLock isAdmin={isAdmin} onReveal={() => setRevealed(true)} />
+            ) : (
+              <>
+              <Card>
+               <CardHeader>
+                 <CardTitle className="flex items-center gap-2">
+                   <Trophy className="h-5 w-5" />
+                   Ranking Anual {annualYear}
+                 </CardTitle>
+                 <CardDescription>Total acumulado • Média mensal • Meses em High Performance</CardDescription>
+               </CardHeader>
+               <CardContent>
+                 <div className="space-y-3">
+                   {annualRank.map((row, idx) => {
+                     const member = teamById.get(row.user_id);
+                     const medal = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : null;
  
-                   return (
-                     <div key={row.user_id} className="flex flex-col gap-3 rounded-lg border border-border/60 bg-card/20 p-3 sm:flex-row sm:items-center sm:justify-between">
-                       <div className="flex min-w-0 items-center gap-3">
-                         {medal ? <span className="text-2xl">{medal}</span> : <span className="w-8 text-center text-muted-foreground">#{idx + 1}</span>}
-                          <UserAvatar avatarUrl={member?.avatar_url} name={member?.display_name} className="h-10 w-10" />
-                         <div className="min-w-0">
-                           <p className="truncate font-medium">{member?.display_name ?? row.user_id}</p>
-                           <p className="truncate text-xs text-muted-foreground">{member?.role_title}</p>
+                     return (
+                       <div key={row.user_id} className="flex flex-col gap-3 rounded-lg border border-border/60 bg-card/20 p-3 sm:flex-row sm:items-center sm:justify-between">
+                         <div className="flex min-w-0 items-center gap-3">
+                           {medal ? <span className="text-2xl">{medal}</span> : <span className="w-8 text-center text-muted-foreground">#{idx + 1}</span>}
+                            <UserAvatar avatarUrl={member?.avatar_url} name={member?.display_name} className="h-10 w-10" />
+                           <div className="min-w-0">
+                             <p className="truncate font-medium">{member?.display_name ?? row.user_id}</p>
+                             <p className="truncate text-xs text-muted-foreground">{member?.role_title}</p>
+                           </div>
+                         </div>
+                         <div className="flex flex-wrap items-center gap-3">
+                           <div className="text-center">
+                             <p className="text-2xl font-semibold tabular-nums">{row.totalYear}</p>
+                             <p className="text-xs text-muted-foreground">Total ano</p>
+                           </div>
+                           <div className="text-center">
+                             <p className="text-lg font-medium tabular-nums">{row.avgMonth}</p>
+                             <p className="text-xs text-muted-foreground">Média/mês</p>
+                           </div>
+                           <div className="text-center">
+                             <p className="text-lg font-medium tabular-nums">{row.highMonths}</p>
+                             <p className="text-xs text-muted-foreground">Meses 🔥</p>
+                           </div>
                          </div>
                        </div>
-                       <div className="flex flex-wrap items-center gap-3">
-                         <div className="text-center">
-                           <p className="text-2xl font-semibold tabular-nums">{row.totalYear}</p>
-                           <p className="text-xs text-muted-foreground">Total ano</p>
-                         </div>
-                         <div className="text-center">
-                           <p className="text-lg font-medium tabular-nums">{row.avgMonth}</p>
-                           <p className="text-xs text-muted-foreground">Média/mês</p>
-                         </div>
-                         <div className="text-center">
-                           <p className="text-lg font-medium tabular-nums">{row.highMonths}</p>
-                           <p className="text-xs text-muted-foreground">Meses 🔥</p>
-                         </div>
-                       </div>
-                     </div>
-                   );
-                 })}
-                  {annualRank.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma avaliação ainda neste ano.</p> : null}
-                </div>
-              </CardContent>
-            </Card>
+                     );
+                   })}
+                    {annualRank.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma avaliação ainda neste ano.</p> : null}
+                  </div>
+                </CardContent>
+              </Card>
 
-            <AnnualDashboard
-              scores={annualQ.data ?? []}
-              team={teamQ.data ?? []}
-              teamById={teamById}
-              year={year}
-            />
+              <AnnualDashboard
+                scores={annualQ.data ?? []}
+                team={teamQ.data ?? []}
+                teamById={teamById}
+                year={annualYear}
+              />
+              </>
+            )}
           </TabsContent>
 
         {isAdmin ? (
