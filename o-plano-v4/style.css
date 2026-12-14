@@ -110,7 +110,7 @@ em { font-style: normal; color: var(--lilac); }
 
 /* ---------- 4. Virada (bento) ---------- */
 .head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; margin-bottom: 30px; }
-.head-row .h2 { max-width: 760px; margin-bottom: 0; }
+.head-row .h2 { max-width: 760px; margin-bottom: 14px; }
 .seal { display: none; flex: none; width: 104px; height: 104px; border-radius: 50%; border: 1px solid var(--line); place-items: center; }
 .seal img { width: 70px; }
 .bento { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
