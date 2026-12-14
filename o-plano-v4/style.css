@@ -365,6 +365,24 @@ em { font-style: normal; color: var(--lilac); }
     -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #000 22%), linear-gradient(180deg, transparent 0%, #000 12%, #000 78%, transparent 100%); mask-composite: intersect; }
 }
 
+/* ---------- Capa: foto de fundo inteira + sombra suave à esquerda (computador) ---------- */
+@media (min-width: 1000px) {
+  .hero--bg { min-height: min(100svh, 900px); padding: 72px 0; }
+  .hero--bg .hero__art--photo { position: absolute; inset: 0 0 0 16%; z-index: 0; width: auto; margin: 0; }
+  .hero--bg .hero__art--photo picture, .hero--bg .hero__art--photo img { display: block; width: 100%; height: 100%; }
+  .hero--bg .hero__art--photo img { object-fit: cover; object-position: 60% 40%;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 26%); mask-image: linear-gradient(90deg, transparent 0%, #000 26%); }
+  .hero--bg .hero__art--photo::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(7,6,14,.75) 0%, rgba(7,6,14,.45) 22%, rgba(7,6,14,0) 42%),
+      linear-gradient(180deg, rgba(7,6,14,.45) 0%, rgba(7,6,14,0) 16%, rgba(7,6,14,0) 72%, var(--bg) 100%); }
+  .hero--bg .hero__grid { position: static; grid-template-columns: min(500px, 38%) 1fr; }
+  .hero--bg h1 { font-size: clamp(38px, 3.6vw, 56px); }
+  .hero--bg .hero__copy { position: relative; z-index: 1; }
+  .hero--bg h1, .hero--bg .hero__lead { text-shadow: 0 2px 28px rgba(0,0,0,.55); }
+  .hero--bg .hero__lead { color: rgba(244,242,250,.82); }
+}
+
 /* =========================================================================
    Modo de edição (só aparece com ?editar no endereço ou para o dono no link do Claude)
    ========================================================================= */
