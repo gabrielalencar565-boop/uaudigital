@@ -11,7 +11,7 @@ Para guardar: **Salvar** (no link do Claude) ou **Baixar edicoes.js** e trocar o
 
 ## Seções (comentários no `index.html`)
 1. Capa · 2. A verdade · 3. Dor · faixas cruzadas · 4. A virada (bento) · 5. O que você vai aprender (lista de aulas) ·
-7. Bônus · 8. Investimento · 9. Feedbacks · 10. Quem somos · 11. FAQ + rodapé
+7. Bônus · 8. Investimento · 10. Quem somos · 11. FAQ + rodapé
 
 ## Arquivos
 | Arquivo | O que tem |
@@ -24,7 +24,7 @@ Para guardar: **Salvar** (no link do Claude) ou **Baixar edicoes.js** e trocar o
 Imagens principais: `logo-oplano.webp` (logo para fundo escuro; há também `logo-oplano-escuro.webp` para fundo claro),
 `capa-pessoas.webp` / `capa-pessoas-mobile.webp` (fundo transparente), `bonus-*.webp` (3:4),
 `gabriel.webp`, `bruna.webp`, `gabriel-time.webp`, `dor-*.webp` (fotos de bastidores em P&B),
-`depoimento-1..4.webp` (prints 9:16 de depoimentos **reais**), `og-o-plano.jpg` (1200×630).
+`og-o-plano.jpg` (1200×630).
 
 **Pixel da Meta:** cole no `<head>`, onde diz "COLE O PIXEL DA META AQUI".
-**Faltam:** preços, link da Kiwify, tempo de acesso, formas de pagamento e os prints de depoimentos (procure por `[`).
+**Faltam:** preços, link da Kiwify, tempo de acesso e formas de pagamento (procure por `[`).
