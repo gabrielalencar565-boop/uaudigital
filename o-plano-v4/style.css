@@ -38,17 +38,27 @@ em { font-style: normal; color: var(--lilac); }
 .muted { color: var(--muted); }
 .accent { margin-bottom: 14px; font-weight: 700; color: var(--lilac); }
 
-/* ---------- Botão (pílula com seta) ---------- */
-.btn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 60px; padding: 8px 72px 8px 30px; border-radius: 999px;
-  background: var(--grad); color: #fff; font-weight: 800; font-size: 18px; text-decoration: none; white-space: nowrap;
-  box-shadow: 0 16px 36px -16px rgba(99,49,182,.8), inset 0 1px 0 rgba(255,255,255,.22); transition: transform .2s; }
-.btn::after { content: "↗"; position: absolute; right: 7px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%;
-  background: var(--yellow); color: #17141F; font-size: 20px; transition: transform .25s; }
-.btn:hover { transform: translateY(-2px); }
-.btn:hover::after { transform: translateY(-50%) rotate(45deg); }
+/* ---------- Botão moderno: borda em luz girando + preenchimento no hover ---------- */
+@property --ang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.btn { position: relative; isolation: isolate; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; gap: 14px;
+  min-height: 58px; padding: 0 30px; border-radius: 999px; border: 1.5px solid transparent;
+  background: linear-gradient(#0E0C15, #0E0C15) padding-box,
+              conic-gradient(from var(--ang), rgba(138,84,222,.25), #B79BFF, #FFD23F, #8A54DE, rgba(138,84,222,.25) 40%) border-box;
+  color: #fff; font-weight: 600; font-size: 17px; letter-spacing: -.01em; text-decoration: none; white-space: nowrap;
+  box-shadow: 0 0 0 1px rgba(183,155,255,.08), 0 18px 40px -18px rgba(138,84,222,.7);
+  animation: btn-spin 4s linear infinite; transition: transform .25s, box-shadow .3s; }
+/* camada roxa que sobe no hover */
+.btn::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--grad); transform: translateY(101%); transition: transform .45s cubic-bezier(.2,.8,.2,1); }
+/* seta minimalista que desliza */
+.btn::after { content: "→"; display: inline-block; font-size: 18px; color: var(--yellow); transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+.btn:hover { transform: translateY(-2px); box-shadow: 0 0 0 1px rgba(183,155,255,.2), 0 24px 50px -16px rgba(138,84,222,.95); }
+.btn:hover::before { transform: translateY(0); }
+.btn:hover::after { transform: translateX(6px); }
+.btn:active { transform: translateY(0) scale(.98); }
+@keyframes btn-spin { to { --ang: 360deg; } }
 .btn--wide { width: 100%; }
-.btn--sm { min-height: 48px; padding: 6px 54px 6px 20px; font-size: 16px; }
-.btn--sm::after { width: 36px; height: 36px; right: 6px; font-size: 16px; }
+.btn--sm { min-height: 46px; padding: 0 20px; gap: 10px; font-size: 15px; }
+@media (prefers-reduced-motion: reduce) { .btn { animation: none; } }
 
 /* ---------- 1. Capa ---------- */
 .hero { position: relative; overflow: hidden; padding: 0 0 48px; }
