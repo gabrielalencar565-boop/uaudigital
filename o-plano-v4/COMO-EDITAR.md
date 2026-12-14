@@ -10,8 +10,8 @@ Clique num texto para reescrever, numa imagem para trocar, e use as barras de ta
 Para guardar: **Salvar** (no link do Claude) ou **Baixar edicoes.js** e trocar o arquivo da pasta.
 
 ## Seções (comentários no `index.html`)
-1. Capa · 2. A verdade · 3. Dor · faixas cruzadas · 4. A virada (bento) · 5. O que você vai sair sabendo ·
-6. Cronograma · 7. Bônus · 8. Investimento · 9. Feedbacks · 10. Quem somos · 11. FAQ + rodapé
+1. Capa · 2. A verdade · 3. Dor · faixas cruzadas · 4. A virada (bento) · 5. O que você vai aprender (lista de aulas) ·
+7. Bônus · 8. Investimento · 9. Feedbacks · 10. Quem somos · 11. FAQ + rodapé
 
 ## Arquivos
 | Arquivo | O que tem |
