@@ -73,9 +73,14 @@ em { font-style: normal; color: var(--lilac); }
 .hero__copy .btn { width: 100%; max-width: 380px; }
 
 /* Faixa simples */
-.ticker { overflow: hidden; border-block: 1px solid var(--line); padding: 16px 0; background: var(--bg); }
-.ticker__track { display: flex; width: max-content; animation: marquee 40s linear infinite; }
-.ticker__track span { padding: 0 34px; border-right: 1px solid var(--purple-2); font-size: 15px; color: var(--muted); white-space: nowrap; line-height: 1; }
+.ticker { position: relative; overflow: hidden; padding: 22px 0; background: linear-gradient(180deg, rgba(139,85,224,.07), rgba(139,85,224,.02));
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.ticker::before, .ticker::after { content: ""; position: absolute; left: 0; right: 0; height: 1px; background: linear-gradient(90deg, transparent, rgba(155,92,240,.55), transparent); }
+.ticker::before { top: 0; } .ticker::after { bottom: 0; }
+.ticker__track { display: flex; align-items: center; width: max-content; animation: marquee 48s linear infinite; }
+.ticker__track span { display: inline-flex; align-items: center; gap: 28px; padding-right: 28px; font-size: clamp(16px, 1.5vw, 20px); font-weight: 500; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; line-height: 1; }
+.ticker__track span:nth-child(even) { color: var(--muted); font-weight: 400; }
+.ticker__track span::after { content: "✦"; font-size: .8em; background: linear-gradient(135deg, #D9C2FF, #9B5CF0); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 8px rgba(155,92,240,.7)); }
 @keyframes marquee { to { transform: translateX(-50%); } }
 
 /* ---------- 2. A verdade ---------- */
