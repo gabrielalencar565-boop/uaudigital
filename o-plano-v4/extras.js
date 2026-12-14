@@ -12,3 +12,19 @@
     }, 2200);
   });
 })();
+
+/* Botões magnéticos: puxam levemente na direção do mouse e o brilho segue o cursor (só com mouse) */
+(function () {
+  "use strict";
+  if (!matchMedia("(hover: hover) and (pointer: fine)").matches) return;
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.querySelectorAll(".btn").forEach((b) => {
+    b.addEventListener("mousemove", (e) => {
+      if (document.body.classList.contains("ed-on")) return;
+      const r = b.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+      b.style.setProperty("--mx", x + "px"); b.style.setProperty("--my", y + "px");
+      b.style.transform = "translate(" + ((x - r.width / 2) * 0.12) + "px, " + ((y - r.height / 2) * 0.3) + "px)";
+    });
+    b.addEventListener("mouseleave", () => { b.style.transform = ""; b.style.removeProperty("--mx"); b.style.removeProperty("--my"); });
+  });
+})();
