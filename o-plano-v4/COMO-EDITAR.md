@@ -21,7 +21,7 @@ Para guardar: **Salvar** (no link do Claude) ou **Baixar edicoes.js** e trocar o
 | `edicoes.js` | O que foi mudado no modo de edição |
 | `img/` | Imagens (troque mantendo o mesmo nome) |
 
-Imagens principais: `logo-oplano-escuro.webp` (logo para fundo claro), `logo-oplano.webp` (para fundo escuro),
+Imagens principais: `logo-oplano.webp` (logo para fundo escuro; há também `logo-oplano-escuro.webp` para fundo claro),
 `capa-pessoas.webp` / `capa-pessoas-mobile.webp` (fundo transparente), `bonus-*.webp` (3:4),
 `gabriel.webp`, `bruna.webp`, `gabriel-time.webp`, `dor-*.webp` (fotos de bastidores em P&B),
 `depoimento-1..4.webp` (prints 9:16 de depoimentos **reais**), `og-o-plano.jpg` (1200×630).
