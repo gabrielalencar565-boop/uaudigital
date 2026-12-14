@@ -365,6 +365,13 @@ em { font-style: normal; color: var(--lilac); }
     -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #000 22%), linear-gradient(180deg, transparent 0%, #000 12%, #000 78%, transparent 100%); mask-composite: intersect; }
 }
 
+/* ---------- Capa no celular: texto centralizado ---------- */
+@media (max-width: 999px) {
+  .hero__copy { text-align: center; display: flex; flex-direction: column; align-items: center; }
+  .hero__brand { justify-content: center; }
+  .hero h1, .hero__lead { margin-left: auto; margin-right: auto; }
+}
+
 /* ---------- Capa: foto de fundo inteira + sombra suave à esquerda (computador) ---------- */
 @media (min-width: 1000px) {
   .hero--bg { min-height: min(100svh, 900px); padding: 72px 0; }
