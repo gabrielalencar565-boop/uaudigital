@@ -272,6 +272,30 @@ em { font-style: normal; color: var(--lilac); }
   .footer { padding-bottom: 40px; }
 }
 
+
+/* ---------- 10. Quem ensina (retratos) ---------- */
+.people { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 28px; }
+.people li { position: relative; aspect-ratio: 3 / 4.2; border-radius: 14px; overflow: hidden; background: var(--card); }
+.people img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s; }
+.people li:hover img { transform: scale(1.04); }
+.people li::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 45%, rgba(7,6,14,.95)); }
+.people__cap { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; padding: 10px; }
+.people__cap i { display: inline-block; margin-bottom: 6px; padding: 3px 7px; border-radius: 999px; background: var(--yellow); color: #17141F; font-style: normal; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.people__cap h3 { font-size: clamp(14px, 3.2vw, 26px); font-weight: 700; letter-spacing: -.02em; line-height: 1.1; }
+.people__cap p { margin-top: 2px; font-size: clamp(10px, 1.8vw, 14px); line-height: 1.3; color: var(--muted); }
+@media (max-width: 699px) {
+  .people li { aspect-ratio: auto; overflow: visible; background: none; }
+  .people li::after { display: none; }
+  .people img { position: relative; aspect-ratio: 4 / 5; border-radius: 12px; }
+  .people__cap { position: static; padding: 8px 0 0; }
+}
+@media (min-width: 700px) {
+  .people { gap: 14px; }
+  .people li { border-radius: 18px; }
+  .people__cap { padding: 16px; }
+  .people__cap i { font-size: 10px; padding: 3px 8px; }
+}
+
 /* =========================================================================
    Modo de edição (só aparece com ?editar no endereço ou para o dono no link do Claude)
    ========================================================================= */
