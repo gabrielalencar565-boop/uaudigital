@@ -138,8 +138,8 @@ em { font-style: normal; color: var(--lilac); }
 .learn { overflow: hidden; }
 .learn__stage { position: relative; display: grid; place-items: center; margin: 0 0 -6%; }
 .learn__word { position: absolute; left: 50%; top: 52%; transform: translate(-50%, -50%); white-space: nowrap; font-size: 31vw; font-weight: 800; line-height: .8; letter-spacing: -.06em; color: var(--purple); text-shadow: 0 0 80px rgba(138,84,222,.35); }
-.learn__word::after { content: "O PLANO"; position: absolute; left: 0; top: 100%; transform: scaleY(-1); opacity: .12; -webkit-mask-image: linear-gradient(180deg, transparent 40%, #000); mask-image: linear-gradient(180deg, transparent 40%, #000); }
-.learn__people { position: relative; width: min(760px, 110%); -webkit-mask-image: linear-gradient(180deg, #000 70%, transparent); mask-image: linear-gradient(180deg, #000 70%, transparent); }
+.learn__word::after { display: none; content: "O PLANO"; position: absolute; left: 0; top: 100%; transform: scaleY(-1); opacity: .12; -webkit-mask-image: linear-gradient(180deg, transparent 40%, #000); mask-image: linear-gradient(180deg, transparent 40%, #000); }
+.learn__people { position: relative; width: min(760px, 110%); -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent 98%); mask-image: linear-gradient(180deg, #000 78%, transparent 98%); }
 .skills { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .skills li { display: grid; justify-items: center; gap: 12px; padding: 22px 12px; background: var(--card); border: 1px solid var(--line); border-radius: 6px; text-align: center; box-shadow: 0 20px 40px -24px rgba(0,0,0,.8); }
 .pill { font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 999px; background: var(--purple); color: #fff; }
