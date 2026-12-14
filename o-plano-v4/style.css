@@ -340,6 +340,16 @@ em { font-style: normal; color: var(--lilac); }
 .vs__col--b li { border-color: rgba(255,255,255,.18); }
 @media (min-width: 760px) { .vs__grid { grid-template-columns: 1fr 1fr; gap: 16px; } .vs__col { padding: 36px 34px; } }
 
+
+/* ---------- Títulos centralizados (todas as seções, menos a capa) ---------- */
+.center-text { text-align: center; }
+.vs__title--center { margin-left: auto; margin-right: auto; text-align: center; }
+.virada--center { grid-template-columns: 1fr !important; justify-items: center; text-align: center; gap: 22px; }
+.virada--center .h2 { max-width: 860px; margin-bottom: 0; }
+.virada--center .virada__side { max-width: 620px; justify-items: center; }
+.offer__left .h2--center { margin-bottom: 22px; }
+.offer__left .tag--center { text-align: center; }
+
 /* =========================================================================
    Modo de edição (só aparece com ?editar no endereço ou para o dono no link do Claude)
    ========================================================================= */
