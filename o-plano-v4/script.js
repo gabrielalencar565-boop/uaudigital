@@ -4,7 +4,7 @@
 
 /* CONFIGURAÇÃO — edite só este bloco ------------------------------------- */
 const CONFIG = {
-  checkoutUrl: "https://pay.kiwify.com.br/lKHivkvess",          // ex.: "https://pay.kiwify.com.br/XXXXXXX"
+  checkoutUrl: "https://pay.kiwify.com.br/lKHivkv",          // ex.: "https://pay.kiwify.com.br/XXXXXXX"
   installments: "12x de R$ 10,03",         // ex.: "12x de R$ 19,70"
   cashPrice: "R$ 97",      // ex.: "R$ 197"
   normalPrice: "[PREÇO NORMAL]",         // ex.: "R$ 297"
