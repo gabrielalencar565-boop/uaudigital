@@ -100,6 +100,9 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
   const [capturingFrame, setCapturingFrame] = useState(false);
   const [dragImageIndex, setDragImageIndex] = useState<number | null>(null);
   const [dragOverImageIndex, setDragOverImageIndex] = useState<number | null>(null);
+  const [pageToDelete, setPageToDelete] = useState<number | null>(null);
+  // ampliação das miniaturas: controlada para fechar quando a confirmação de apagar abre
+  const [hoverPageId, setHoverPageId] = useState<string | null>(null);
   const instagramFormat = getInstagramFormat(publication?.content_type);
   const [feedCropSrc, setFeedCropSrc] = useState<string | null>(null);
   const [feedCropFile, setFeedCropFile] = useState<File | null>(null);
@@ -849,7 +852,7 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
                   <Label>Ordem das páginas do carrossel</Label>
                   <div className="flex flex-wrap gap-2">
                     {images.map((img, idx) => (
-                      <HoverCard key={img.id} openDelay={200} closeDelay={0}>
+                      <HoverCard key={img.id} openDelay={200} closeDelay={0} open={pageToDelete === null && hoverPageId === img.id} onOpenChange={(open) => setHoverPageId(open ? img.id : null)}>
                         <HoverCardTrigger asChild>
                           <div
                             draggable
@@ -871,6 +874,15 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
                             <span className="pointer-events-none absolute left-1 top-1 flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-[9px] font-semibold text-white">
                               {idx + 1}
                             </span>
+                            <button
+                              type="button"
+                              onClick={() => { setHoverPageId(null); setPageToDelete(idx); }}
+                              title={`Apagar a página ${idx + 1}`}
+                              aria-label={`Apagar a página ${idx + 1}`}
+                              className="absolute right-0.5 top-0.5 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full bg-black/70 text-white transition hover:bg-destructive"
+                            >
+                              <X className="h-2.5 w-2.5" />
+                            </button>
                           </div>
                         </HoverCardTrigger>
                         <HoverCardContent side="top" className="w-auto overflow-hidden rounded-md p-0">
@@ -1553,6 +1565,24 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
           </Button>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={pageToDelete !== null} onOpenChange={(open) => { if (!open) setPageToDelete(null); }}>
+        <AlertDialogContent onCloseAutoFocus={(e) => e.preventDefault()}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Apagar a página {(pageToDelete ?? 0) + 1} do carrossel?</AlertDialogTitle>
+            <AlertDialogDescription>O arquivo é apagado de vez, inclusive das outras etapas deste post.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => { if (pageToDelete !== null && images[pageToDelete]) deletePage(images[pageToDelete]); }}
+            >
+              Apagar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={confirmScheduleOpen} onOpenChange={setConfirmScheduleOpen}>
         <AlertDialogContent>
