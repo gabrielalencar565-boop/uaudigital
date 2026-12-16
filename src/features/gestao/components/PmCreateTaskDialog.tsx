@@ -35,9 +35,13 @@ interface Props {
   defaultStatus?: string;
   defaultAssigneeId?: string;
   onCreated?: (taskId: string) => void;
+  /** abre por cima de outra janela (ex.: o seletor de Mover subtarefa), que fica numa camada alta */
+  layered?: boolean;
+  /** texto sob o título quando o prazo já vem definido (ex.: "Prazo: 15/12/2026") */
+  dateHint?: string;
 }
 
-export function PmCreateTaskDialog({ open, onClose, clients, members, membersMap, defaultStatus, defaultAssigneeId, onCreated }: Props) {
+export function PmCreateTaskDialog({ open, onClose, clients, members, membersMap, defaultStatus, defaultAssigneeId, onCreated, layered, dateHint }: Props) {
   const createTask = useCreatePmTask();
   const { stageAssignees } = useDefaultFlowWithDates();
   const { data: periodicStages = [] } = usePeriodicStages();
@@ -162,11 +166,12 @@ export function PmCreateTaskDialog({ open, onClose, clients, members, membersMap
 
   return (
     <Dialog open={open} onOpenChange={(v) => { if (!v) onClose(); }}>
-      <DialogContent className="max-h-[88vh] max-w-md overflow-y-auto">
+      <DialogContent className={cn("max-h-[88vh] max-w-md overflow-y-auto", layered && "z-[300]")}>
         <DialogTitle className="flex items-center gap-2 text-sm">
           <FolderOpen className="h-4 w-4 text-muted-foreground" />
           Nova Tarefa
         </DialogTitle>
+        {dateHint ? <p className="-mt-2 text-xs text-muted-foreground">{dateHint}</p> : null}
 
         <div className="space-y-3 pt-2">
           {/* Cliente */}
@@ -176,7 +181,7 @@ export function PmCreateTaskDialog({ open, onClose, clients, members, membersMap
               <SelectTrigger className="h-9 text-sm mt-1.5">
                 <SelectValue placeholder="Selecione um cliente..." />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className={layered ? "z-[350]" : undefined}>
                 {clients.map(c => (
                   <SelectItem key={c.id} value={c.id} className="text-sm">{c.name}</SelectItem>
                 ))}
@@ -191,7 +196,7 @@ export function PmCreateTaskDialog({ open, onClose, clients, members, membersMap
               <SelectTrigger className="h-9 text-sm mt-1.5">
                 <SelectValue placeholder="Selecione uma etapa..." />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent className={layered ? "z-[350]" : undefined}>
                 {PM_ACTIVE_STAGES.map(s => (
                   <SelectItem key={s.key} value={s.key} className="text-sm">{s.label}</SelectItem>
                 ))}
@@ -223,7 +228,7 @@ export function PmCreateTaskDialog({ open, onClose, clients, members, membersMap
                     <SelectTrigger className="h-9 text-sm mt-1.5">
                       <SelectValue />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent className={layered ? "z-[350]" : undefined}>
                       {monthOptions.map(o => (
                         <SelectItem key={o.val} value={o.val} className="text-sm">{o.label}</SelectItem>
                       ))}
@@ -244,7 +249,7 @@ export function PmCreateTaskDialog({ open, onClose, clients, members, membersMap
                   <SelectTrigger className="h-9 text-sm mt-1.5">
                     <SelectValue />
                   </SelectTrigger>
-                  <SelectContent>
+                  <SelectContent className={layered ? "z-[350]" : undefined}>
                     {monthOptions.map(o => (
                       <SelectItem key={o.val} value={o.val} className="text-sm">{o.label}</SelectItem>
                     ))}
