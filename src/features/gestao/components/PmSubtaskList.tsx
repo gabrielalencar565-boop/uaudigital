@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { resolveAlterationOrigin, ALTERATION_KEY_BY_ORIGIN } from "../utils/alteration-origin";
-import { Plus, ChevronRight, Check, RotateCcw, Trash2, Pencil, X, Tag as TagIcon } from "lucide-react";
+import { Plus, ChevronRight, Check, RotateCcw, Trash2, Pencil, X, Tag as TagIcon, ArrowRightLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
@@ -15,6 +15,7 @@ import { usePmTags } from "../hooks/use-pm-tags";
 import { PmAssigneeSelector } from "./PmAssigneeSelector";
 import { getFixedAssignee, getFixedWatchers, useDefaultFlowWithDates, computeAlteracaoDueDate } from "./PmStageFlowConfig";
 import { SubtaskTrashDialog } from "./SubtaskTrashDialog";
+import { PmMoveSubtaskDialog } from "./PmMoveSubtaskDialog";
 import { toast } from "sonner";
 import type { PmTask } from "../pm-types";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,6 +45,7 @@ export function PmSubtaskList({ parentTask, childTasks, membersMap, members, onS
   const [showTrash, setShowTrash] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [bulkConfirmOpen, setBulkConfirmOpen] = useState(false);
+  const [moveIds, setMoveIds] = useState<string[] | null>(null);
 
   const toggleSelect = (id: string) => {
     setSelectedIds(prev => {
@@ -286,6 +288,9 @@ export function PmSubtaskList({ parentTask, childTasks, membersMap, members, onS
                 Selecionar todas
               </Button>
             )}
+            <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setMoveIds(Array.from(selectedIds))}>
+              <ArrowRightLeft className="h-3.5 w-3.5 mr-1" /> Mover para…
+            </Button>
             <Button
               size="sm"
               variant="ghost"
@@ -299,6 +304,16 @@ export function PmSubtaskList({ parentTask, childTasks, membersMap, members, onS
             </Button>
           </div>
         </div>
+      )}
+
+      {!readOnly && (
+        <PmMoveSubtaskDialog
+          open={moveIds !== null}
+          onOpenChange={(o) => { if (!o) setMoveIds(null); }}
+          parentTask={parentTask}
+          subtasks={childTasks.filter((c) => moveIds?.includes(c.id))}
+          onMoved={clearSelection}
+        />
       )}
 
       {/* Bulk delete confirmation */}
@@ -570,7 +585,19 @@ export function PmSubtaskList({ parentTask, childTasks, membersMap, members, onS
 
               {/* Actions - hidden in readOnly */}
               {!readOnly && (
-                <div className="w-14 flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                <div className="w-20 flex items-center justify-end gap-1.5" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    className="h-6 w-6 flex items-center justify-center rounded-md text-muted-foreground opacity-0 group-hover:opacity-100 hover:bg-sidebar/10 hover:text-sidebar transition-all"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      setMoveIds([sub.id]);
+                    }}
+                    aria-label={`Mover subtarefa ${sub.title} para outra tarefa`}
+                    title="Mover para outra tarefa"
+                  >
+                    <ArrowRightLeft className="h-3.5 w-3.5" />
+                  </button>
                   <button
                     className="h-6 w-6 flex items-center justify-center rounded-md text-destructive/80 hover:bg-destructive/10 hover:text-destructive transition-all"
                     onClick={(e) => {
