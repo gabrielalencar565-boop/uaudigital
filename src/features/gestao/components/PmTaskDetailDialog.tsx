@@ -2553,13 +2553,26 @@ function TaskContentView({ task, parentTask, childTasks, childTasksLoading, atta
             </div>
             <div className="min-w-0 flex-1">
               <PropertyRow icon={<CalendarRange className="h-3.5 w-3.5" />} label="Início">
-                <DatePickerInline
-                  value={task.start_date ?? ""}
-                  onChange={(v) => {
-                    if (v && task.due_date && v > task.due_date) { toast.error("O início não pode ser depois da entrega"); return; }
-                    updateTask.mutate({ id: task.id, start_date: v || null });
-                  }}
-                />
+                <div className="flex items-center gap-2">
+                  <DatePickerInline
+                    value={task.start_date ?? ""}
+                    onChange={(v) => {
+                      if (v && task.due_date && v > task.due_date) { toast.error("O início não pode ser depois da entrega"); return; }
+                      updateTask.mutate({ id: task.id, start_date: v || null });
+                    }}
+                  />
+                  {task.start_date && (
+                    <button
+                      type="button"
+                      title="Limpar início"
+                      aria-label="Limpar início"
+                      onClick={() => updateTask.mutate({ id: task.id, start_date: null })}
+                      className="-ml-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-destructive/15 text-destructive transition hover:bg-destructive hover:text-destructive-foreground"
+                    >
+                      <X className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                </div>
               </PropertyRow>
 
               <PropertyRow icon={<Calendar className="h-3.5 w-3.5" />} label="Entrega">
