@@ -10,6 +10,7 @@
 //     publicações" action) and publishes each in turn. Authenticated by a shared secret
 //     header instead of a Supabase JWT, since pg_net has no user session to attach.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { planFeedCrops, renderUrl } from "./feed-fit.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -173,28 +174,42 @@ async function readImageSize(url: string): Promise<{ w: number; h: number } | nu
   }
 }
 
-// Carrossel: toda página precisa ter a proporção da primeira. Post/Foto: dentro do que o feed aceita (4:5 até 1.91:1).
-async function assertFeedImageRatios(contentType: string, media: MediaItem[]) {
-  if (contentType !== "carrossel" && contentType !== "post" && contentType !== "foto") return;
+// Foto fora do formato não cancela mais a publicação: vai uma versão recortada (ver feed-fit.ts), feita pelo redimensionador do Storage.
+// Arquivo que está no Drive é copiado para uma pasta temporária do Storage, que o publicador apaga no fim (tempPaths).
+const FIT_BUCKET = "pm-attachments";
+
+async function fitFeedImages(admin: ReturnType<typeof createClient>, publicationId: string, contentType: string, media: MediaItem[], tempPaths: string[]): Promise<MediaItem[]> {
+  if (contentType !== "carrossel" && contentType !== "post" && contentType !== "foto") return media;
   const sizes = await Promise.all(media.map((m) => (m.type?.startsWith("video/") ? Promise.resolve(null) : readImageSize(m.url))));
-  const fmt = (s: { w: number; h: number }) => `${s.w}×${s.h}`;
-  if (contentType === "carrossel") {
-    const first = sizes.find((s) => s);
-    if (!first) return;
-    const base = first.w / first.h;
-    for (let i = 0; i < sizes.length; i++) {
-      const s = sizes[i];
-      if (!s) continue;
-      if (Math.abs(s.w / s.h - base) / base > 0.015) {
-        throw new Error(`A página ${i + 1} do carrossel está em ${fmt(s)}, em outra proporção que as demais (${fmt(first)}); o Instagram colocaria faixas pretas. Reenquadre a imagem em 1080×1350 (4:5) e publique de novo.`);
-      }
+  const crops = planFeedCrops(contentType, sizes);
+  const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+
+  const fitted: MediaItem[] = [];
+  for (let i = 0; i < media.length; i++) {
+    const item = media[i];
+    const crop = crops[i];
+    if (!crop) { fitted.push(item); continue; }
+    const problem = `A imagem ${i + 1} está em ${sizes[i]!.w}×${sizes[i]!.h} e não consegui enquadrar sozinho. Reenquadre em 1080×1350 (4:5) e publique de novo.`;
+
+    let url = renderUrl(supabaseUrl, item.url, crop);
+    if (!url) {
+      const res = await fetchWithTimeout(item.url, {}, 60_000);
+      if (!res.ok) throw new Error(problem);
+      const type = res.headers.get("content-type") || item.type || "image/jpeg";
+      const path = `auto-fit/${publicationId}/${crypto.randomUUID()}.${(type.split("/")[1] || "jpeg").split(";")[0]}`;
+      const { error } = await admin.storage.from(FIT_BUCKET).upload(path, await res.arrayBuffer(), { contentType: type });
+      if (error) throw new Error(`${problem} (${error.message})`);
+      tempPaths.push(path);
+      url = renderUrl(supabaseUrl, admin.storage.from(FIT_BUCKET).getPublicUrl(path).data.publicUrl, crop);
     }
-    return;
+
+    // confere o que o Instagram vai receber antes de mandar
+    const got = url ? await readImageSize(url) : null;
+    const wanted = crop.width / crop.height;
+    if (!url || !got || Math.abs(got.w / got.h - wanted) / wanted > 0.015) throw new Error(problem);
+    fitted.push({ url, type: item.type });
   }
-  const s = sizes[0];
-  if (s && (s.w / s.h < 0.79 || s.w / s.h > 1.92)) {
-    throw new Error(`A imagem está em ${fmt(s)}, fora do que o feed do Instagram aceita (de 4:5 a 1.91:1). Reenquadre em 1080×1350 (4:5) e publique de novo.`);
-  }
+  return fitted;
 }
 
 async function fetchMediaForTask(admin: ReturnType<typeof createClient>, taskId: string): Promise<MediaItem[]> {
@@ -287,12 +302,13 @@ async function publishToInstagram(admin: ReturnType<typeof createClient>, public
     .update({ instagram_status: "publishing", instagram_publish_attempted_at: new Date().toISOString(), instagram_error: null })
     .eq("id", publication.id);
 
+  const tempPaths: string[] = [];
   try {
     if (publication.content_type === "outro") throw new Error("tipo de conteúdo não suportado para publicação automática");
 
-    const media = await fetchMediaForTask(admin, publication.task_id);
-    if (media.length === 0) throw new Error("nenhum anexo final encontrado para publicar");
-    await assertFeedImageRatios(publication.content_type as string, media);
+    const attachments = await fetchMediaForTask(admin, publication.task_id);
+    if (attachments.length === 0) throw new Error("nenhum anexo final encontrado para publicar");
+    const media = await fitFeedImages(admin, publication.id, publication.content_type as string, attachments, tempPaths);
 
     let creationId: string;
 
@@ -389,6 +405,8 @@ async function publishToInstagram(admin: ReturnType<typeof createClient>, public
     return { success: true, media_id: published.id, permalink };
   } catch (e) {
     return markFailed(admin, publication.id, String((e as Error)?.message ?? e));
+  } finally {
+    if (tempPaths.length > 0) await admin.storage.from(FIT_BUCKET).remove(tempPaths).catch(() => {});
   }
 }
 
