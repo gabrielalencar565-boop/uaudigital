@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#FF6A1F">
+<title>Pesquisa de clima · UAU Digital</title>
+<style>
+@font-face{font-family:"Bricolage Grotesque";src:url("/fonts/BricolageGrotesque-Regular.ttf") format("truetype");font-weight:300 500;font-display:swap}
+@font-face{font-family:"Bricolage Grotesque";src:url("/fonts/BricolageGrotesque-Bold.ttf") format("truetype");font-weight:600 800;font-display:swap}
+:root{--o:#FF6A1F;--p:#6B2FD9;--ink:#1c1233;--mut:#6b6580;--line:#e6e0f2;--bg:#fbf8ff;--card:#fff;--ok:#1f9d6b;--warn:#d98a00;--bad:#d6334a;--grad:linear-gradient(135deg,var(--o),var(--p))}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);min-height:100vh;min-height:100dvh;line-height:1.5}
+body:before{content:"";position:fixed;inset:0 0 auto 0;height:220px;background:var(--grad);opacity:.14;z-index:-1}
+button,textarea,input{font:inherit;color:inherit}
+.wrap{max-width:640px;margin:0 auto;padding:20px 18px calc(28px + env(safe-area-inset-bottom))}
+.wrap.wide{max-width:980px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.2px;margin:4px 0 18px}
+.logo{width:34px;height:34px;border-radius:10px;background:var(--grad);display:grid;place-items:center;color:#fff;font-size:14px;font-weight:800}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px 20px;box-shadow:0 8px 30px rgba(80,40,160,.07)}
+h1{font-size:28px;line-height:1.15;margin:0 0 10px;font-weight:800}
+h2{font-size:22px;line-height:1.25;margin:0 0 6px;font-weight:700}
+h3{font-size:16px;margin:0 0 8px;font-weight:700}
+p{margin:0 0 12px}
+.mut{color:var(--mut)}
+.small{font-size:13px}
+.grad-text{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:0 22px;border:0;border-radius:14px;background:var(--grad);color:#fff;font-weight:700;font-size:17px;cursor:pointer;width:100%}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);width:auto;min-width:96px}
+.btn.sm{min-height:44px;font-size:15px;width:auto}
+.row{display:flex;gap:10px;margin-top:18px}
+.row .btn:not(.ghost){flex:1}
+input.code{width:100%;min-height:56px;border:2px solid var(--line);border-radius:14px;padding:0 16px;font-size:22px;letter-spacing:3px;text-transform:uppercase;text-align:center;background:#fff;margin:14px 0 6px}
+input.code:focus,textarea:focus,.btn:focus-visible,.sc:focus-visible{outline:3px solid rgba(107,47,217,.35);outline-offset:2px}
+.err{color:var(--bad);font-size:14px;min-height:20px;margin:4px 0 10px}
+.note{display:flex;gap:10px;background:#fff6ee;border:1px solid #ffd9bd;border-radius:14px;padding:12px 14px;font-size:14px;margin:14px 0}
+.bar{height:8px;background:#ece6f8;border-radius:99px;overflow:hidden;margin:6px 0 18px}
+.bar>i{display:block;height:100%;background:var(--grad);border-radius:99px;transition:width .25s}
+.meta{display:flex;justify-content:space-between;font-size:13px;color:var(--mut)}
+.block{display:inline-block;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--p);background:#f0e9ff;border-radius:99px;padding:4px 10px;margin-bottom:12px}
+.q{font-size:23px;line-height:1.25;font-weight:700;margin:0 0 16px}
+.grid10{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.grid5{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.sc{min-height:56px;border:2px solid var(--line);border-radius:14px;background:#fff;font-weight:700;font-size:20px;cursor:pointer;transition:transform .08s}
+.sc:active{transform:scale(.96)}
+.sc[aria-pressed=true]{background:var(--grad);color:#fff;border-color:transparent}
+.ends{display:flex;justify-content:space-between;gap:10px;font-size:13px;color:var(--mut);margin-top:8px}
+.lbl5{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;font-size:11px;color:var(--mut);text-align:center;margin-top:6px;line-height:1.2}
+.cmt{margin-top:16px}
+.cmt summary{cursor:pointer;color:var(--p);font-weight:600;font-size:15px;padding:6px 0}
+textarea{width:100%;min-height:110px;border:2px solid var(--line);border-radius:14px;padding:12px 14px;font-size:16px;resize:vertical;background:#fff}
+.dna{display:grid;gap:14px}
+.dna h3{font-size:15px;margin-bottom:6px}
+.dna .grid5 .sc{min-height:46px;font-size:17px}
+.done{text-align:center;padding:30px 8px}
+.done .tick{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;background:var(--grad);display:grid;place-items:center;color:#fff;font-size:34px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-bottom:18px}
+.kpi .big{font-size:64px;line-height:1;font-weight:800}
+.kpi .big small{font-size:22px;color:var(--mut);font-weight:600}
+.pills{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.pill{border-radius:99px;padding:4px 12px;font-size:13px;font-weight:700}
+.pill.g{background:#e3f6ee;color:#0f6b49}.pill.y{background:#fff1d6;color:#8a5a00}.pill.r{background:#fde4e8;color:#a3172e}
+.sec{margin:22px 0 10px}
+.item{display:grid;grid-template-columns:1fr 56px;gap:4px 12px;padding:10px 0;border-bottom:1px solid var(--line);align-items:center}
+.item:last-child{border-bottom:0}
+.item .t{font-size:15px}
+.item .v{font-weight:800;text-align:right;font-size:17px}
+.item .b{grid-column:1/-1;height:8px;background:#ece6f8;border-radius:99px;overflow:hidden}
+.item .b i{display:block;height:100%;border-radius:99px}
+.cm{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:8px 0;background:#fff;white-space:pre-wrap;word-break:break-word;font-size:15px}
+details.qc{background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px 16px;margin:10px 0}
+details.qc summary{cursor:pointer;font-weight:600;padding:10px 0}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+@media (max-width:420px){.q{font-size:21px}.sc{font-size:18px}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"></div>
+<script>
+"use strict";
+var SB_URL = "https://bzzubzjbsjwuvchuhklr.supabase.co";
+var SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJ6enViempic2p3dXZjaHVoa2xyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODQ5ODE5NDcsImV4cCI6MjEwMDU1Nzk0N30.KlznJ82oOa7DSXDNDZBdzoPhwYTSdP6X6cOzLWM2Q24";
+
+/* ---------- perguntas ---------- */
+var S5 = ["Discordo totalmente","Discordo","Neutro","Concordo","Concordo totalmente"];
+var BLOCKS = {
+  1:"Satisfação geral", 2:"Clareza e organização", 3:"Liderança e comunicação", 4:"Crescimento",
+  5:"Reconhecimento e ambiente", 6:"Cultura (DNA UAU)", 7:"Para escrever (opcional)"
+};
+var Q = [
+  {k:"q1",b:1,t:"scale10",x:"De 0 a 10, qual sua satisfação geral em trabalhar na UAU hoje?",lo:"0 = nada satisfeito",hi:"10 = muito satisfeito"},
+  {k:"q2",b:1,t:"scale10",x:"De 0 a 10, o quanto você recomendaria a UAU como lugar para trabalhar a um amigo da área?",lo:"0 = não recomendaria",hi:"10 = com certeza"},
+  {k:"q3",b:2,t:"scale5",x:"Eu sei exatamente o que é esperado de mim no meu trabalho."},
+  {k:"q4",b:2,t:"scale5",x:"As metas da agência e da minha função estão claras para mim."},
+  {k:"q5",b:2,t:"scale5",x:"O Fluxo e os processos atuais me ajudam a organizar meu trabalho."},
+  {k:"q6",b:2,t:"scale5",x:"Consigo entregar no prazo sem precisar correr na última hora."},
+  {k:"q7",b:3,t:"scale5",x:"Recebo feedback com frequência suficiente sobre o meu trabalho."},
+  {k:"q8",b:3,t:"scale5",x:"Os one-on-ones são úteis para mim."},
+  {k:"q9",b:3,t:"scale5",x:"Os sócios cobram de forma clara e justa."},
+  {k:"q10",b:3,t:"scale5",x:"Me sinto à vontade para dar ideias e discordar dos sócios."},
+  {k:"q11",b:3,t:"scale5",x:"A comunicação entre a equipe funciona bem."},
+  {k:"q12",b:4,t:"scale5",x:"Estou aprendendo e evoluindo profissionalmente na UAU."},
+  {k:"q13",b:4,t:"scale5",x:"A UAU me dá oportunidades e incentivo para buscar conhecimento (cursos, eventos)."},
+  {k:"q14",b:4,t:"scale5",x:"Vejo um caminho de crescimento para mim aqui dentro."},
+  {k:"q15",b:5,t:"scale5",x:"Meu trabalho é reconhecido."},
+  {k:"q16",b:5,t:"scale5",x:"Considero minha remuneração justa pelo que entrego."},
+  {k:"q17",b:5,t:"scale5",x:"O ambiente de trabalho é leve, mas profissional."},
+  {k:"q18",b:5,t:"scale5",x:"Tenho orgulho dos resultados que entregamos aos clientes."},
+  {k:"q19",b:5,t:"scale5",x:"Minha carga de trabalho é sustentável."},
+  {k:"q20",b:6,t:"dna",x:"Em 2026, quanto a equipe viveu cada princípio?",hint:"1 = quase nunca · 5 = o tempo todo"},
+  {k:"q21",b:7,t:"open",x:"O que a UAU faz bem e não pode perder em 2027?"},
+  {k:"q22",b:7,t:"open",x:"O que mais atrapalha o seu trabalho hoje?"},
+  {k:"q23",b:7,t:"open",x:"Se você fosse sócio por um dia, qual seria a primeira coisa que mudaria?"},
+  {k:"q24",b:7,t:"open",x:"O que os sócios poderiam fazer para você trabalhar melhor?"},
+  {k:"q25",b:7,t:"open",x:"Espaço livre: algo que você nunca falou e gostaria que soubéssemos."}
+];
+var DNA = [
+  ["q20_fale_na_lata","Fale na lata"],["q20_postura_de_dono","Postura de dono"],["q20_lei_da_acao","Lei da ação"],
+  ["q20_vista_a_camisa","Vista a camisa do cliente"],["q20_resultado_faz_barulho","Resultado faz barulho"],
+  ["q20_tempo_e_contrato","Tempo é contrato"],["q20_uau_ou_nada","UAU ou nada"]
+];
+var $app = document.getElementById("app");
+
+/* ---------- rede ---------- */
+function rpc(fn, body){
+  return fetch(SB_URL + "/rest/v1/rpc/" + fn, {
+    method:"POST", cache:"no-store", credentials:"omit", referrerPolicy:"no-referrer",
+    headers:{"Content-Type":"application/json","apikey":SB_KEY,"Authorization":"Bearer "+SB_KEY},
+    body:JSON.stringify(body)
+  }).then(function(r){ if(!r.ok) throw new Error("http"); return r.json(); });
+}
+/* todo texto que vem do usuário ou do servidor passa por esc() antes de entrar na página */
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function brand(){ return '<div class="brand"><span class="logo">UAU</span><span>UAU Digital · Pesquisa de clima</span></div>'; }
+
+/* ---------- estado do questionário (só neste aparelho, até enviar) ---------- */
+var st = { ticket:null, step:0, ans:{} };
+try{ var saved = JSON.parse(sessionStorage.getItem("uau_pesq")||"null"); if(saved && saved.ticket) st = saved; }catch(e){}
+function persist(){ try{ sessionStorage.setItem("uau_pesq", JSON.stringify(st)); }catch(e){} }
+function clearState(){ try{ sessionStorage.removeItem("uau_pesq"); }catch(e){} st={ticket:null,step:0,ans:{}}; }
+
+/* ---------- tela inicial ---------- */
+function viewWelcome(){
+  $app.className="wrap";
+  $app.innerHTML = brand() + '<div class="card">'
+    + '<h1>Sua opinião, <span class="grad-text">sem nome</span></h1>'
+    + '<p>Esta pesquisa é <b>100% anônima</b>: não pedimos nome, e-mail nem login, e não guardamos IP, aparelho nem horário.</p>'
+    + '<p>O código abaixo serve só para cada pessoa responder uma vez. Ele <b>não fica ligado às suas respostas</b>, e nem os sócios conseguem ver quem escreveu o quê.</p>'
+    + '<div class="note"><span>&#9888;</span><span>Como a equipe é pequena, evite citar nomes ou detalhes que possam identificar você nos comentários.</span></div>'
+    + '<label for="code" class="small mut">Seu código de acesso</label>'
+    + '<input id="code" class="code" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" maxlength="12" placeholder="XXXX-XXXX">'
+    + '<div class="err" id="err" role="alert"></div>'
+    + '<button class="btn" id="go">Começar</button></div>'
+    + '<p class="small mut" style="text-align:center;margin-top:14px">Leva cerca de 8 minutos · 25 telas curtas</p>';
+  var inp=document.getElementById("code"), btn=document.getElementById("go"), err=document.getElementById("err");
+  function go(){
+    var v=inp.value.trim(); if(v.length<8){ err.textContent="Digite o código completo."; return; }
+    btn.disabled=true; btn.textContent="Verificando…"; err.textContent="";
+    rpc("survey_claim_code",{p_code:v}).then(function(r){
+      if(r && r.ok){ st={ticket:r.ticket,step:0,ans:{}}; persist(); viewQuestion(); return; }
+      btn.disabled=false; btn.textContent="Começar";
+      err.textContent = r && r.error==="bloqueado" ? "Muitas tentativas. Aguarde alguns minutos e tente de novo." : "Código inválido ou já usado. Confira com quem entregou.";
+    }).catch(function(){ btn.disabled=false; btn.textContent="Começar"; err.textContent="Sem conexão. Tente de novo."; });
+  }
+  btn.onclick=go; inp.onkeydown=function(e){ if(e.key==="Enter") go(); };
+}
+
+/* ---------- uma pergunta por tela ---------- */
+function answeredQ(q){
+  if(q.t==="open") return true;
+  if(q.t==="dna") return DNA.every(function(d){ return st.ans[d[0]]!==undefined; });
+  return st.ans[q.k]!==undefined;
+}
+function viewQuestion(){
+  var i=st.step, q=Q[i], total=Q.length;
+  $app.className="wrap";
+  var h = brand()
+    + '<div class="meta"><span>Pergunta '+(i+1)+' de '+total+'</span><span>'+Math.round(i/total*100)+'%</span></div>'
+    + '<div class="bar"><i style="width:'+Math.round(i/total*100)+'%"></i></div>'
+    + '<div class="card"><span class="block">'+esc(BLOCKS[q.b])+'</span><h2 class="q">'+esc(q.x)+'</h2>';
+  if(q.t==="scale10"){
+    h+='<div class="grid10" role="group" aria-label="Nota de 0 a 10">';
+    for(var n=0;n<=10;n++) h+='<button class="sc" data-v="'+n+'" aria-pressed="'+(st.ans[q.k]===n)+'">'+n+'</button>';
+    h+='</div><div class="ends"><span>'+esc(q.lo)+'</span><span style="text-align:right">'+esc(q.hi)+'</span></div>';
+  } else if(q.t==="scale5"){
+    h+='<div class="grid5" role="group" aria-label="Nota de 1 a 5">';
+    for(var m=1;m<=5;m++) h+='<button class="sc" data-v="'+m+'" aria-pressed="'+(st.ans[q.k]===m)+'">'+m+'</button>';
+    h+='</div><div class="lbl5">'+S5.map(function(s){return '<span>'+s+'</span>';}).join("")+'</div>';
+  } else if(q.t==="dna"){
+    h+='<p class="small mut">'+esc(q.hint)+'</p><div class="dna">';
+    DNA.forEach(function(d){
+      h+='<div><h3>'+esc(d[1])+'</h3><div class="grid5" role="group" aria-label="'+esc(d[1])+'">';
+      for(var m=1;m<=5;m++) h+='<button class="sc" data-d="'+d[0]+'" data-v="'+m+'" aria-pressed="'+(st.ans[d[0]]===m)+'">'+m+'</button>';
+      h+='</div></div>';
+    });
+    h+='</div>';
+  } else {
+    h+='<textarea id="open" maxlength="2000" placeholder="Escreva se quiser. Pode deixar em branco." aria-label="Resposta">'+esc(st.ans[q.k]||"")+'</textarea>';
+  }
+  if(q.t!=="open"){
+    var ck=q.k+"_c";
+    h+='<details class="cmt"'+(st.ans[ck]?" open":"")+'><summary>Quer explicar sua nota? (opcional)</summary>'
+      +'<textarea id="cmt" maxlength="2000" placeholder="Escreva se quiser. Evite nomes." aria-label="Explicação da nota">'+esc(st.ans[ck]||"")+'</textarea></details>';
+  }
+  var last = i===total-1;
+  h+='<div class="row">'+(i>0?'<button class="btn ghost" id="back">Voltar</button>':'')
+    +'<button class="btn" id="next"></button></div><div class="err" id="err" role="alert"></div></div>';
+  $app.innerHTML=h;
+  window.scrollTo(0,0);
+
+  var next=document.getElementById("next"), err=document.getElementById("err");
+  function label(){
+    if(q.t==="open"){ var has=(document.getElementById("open").value||"").trim().length>0; next.textContent = last ? "Enviar respostas" : (has?"Próxima":"Pular"); }
+    else next.textContent = last ? "Enviar respostas" : "Próxima";
+    next.disabled = !answeredQ(q);
+  }
+  [].forEach.call($app.querySelectorAll(".sc"),function(b){
+    b.onclick=function(){
+      var key=b.getAttribute("data-d")||q.k, v=+b.getAttribute("data-v");
+      st.ans[key]=v; persist();
+      [].forEach.call($app.querySelectorAll('.sc'+(b.getAttribute("data-d")?'[data-d="'+key+'"]':"")),function(o){ o.setAttribute("aria-pressed", String(+o.getAttribute("data-v")===v)); });
+      label();
+    };
+  });
+  var cmt=document.getElementById("cmt"); if(cmt) cmt.oninput=function(){ st.ans[q.k+"_c"]=cmt.value; persist(); };
+  var open=document.getElementById("open"); if(open) open.oninput=function(){ st.ans[q.k]=open.value; persist(); label(); };
+  var back=document.getElementById("back"); if(back) back.onclick=function(){ st.step=i-1; persist(); viewQuestion(); };
+  next.onclick=function(){
+    if(!last){ st.step=i+1; persist(); viewQuestion(); return; }
+    next.disabled=true; next.textContent="Enviando…"; err.textContent="";
+    var body={}; Object.keys(st.ans).forEach(function(k){ if(st.ans[k]!==""&&st.ans[k]!==undefined) body[k]=st.ans[k]; });
+    rpc("survey_submit",{p_ticket:st.ticket,p_answers:body}).then(function(r){
+      if(r && r.ok){ clearState(); viewDone(); return; }
+      next.disabled=false; next.textContent="Enviar respostas";
+      err.textContent = r && (r.error==="ticket"||r.error==="ticket_usado") ? "Seu acesso expirou ou já foi usado. Peça um novo código." : "Não foi possível enviar. Confira as respostas e tente de novo.";
+    }).catch(function(){ next.disabled=false; next.textContent="Enviar respostas"; err.textContent="Sem conexão. Suas respostas estão salvas neste aparelho; tente de novo."; });
+  };
+  label();
+}
+
+function viewDone(){
+  $app.className="wrap";
+  $app.innerHTML=brand()+'<div class="card done"><div class="tick">&#10003;</div><h1>Obrigado!</h1>'
+    +'<p>Suas respostas foram enviadas de forma anônima. Você pode fechar esta página.</p></div>';
+}
+
+/* ---------- painel dos sócios (#resultados) ---------- */
+var QTXT={}; Q.forEach(function(q){ QTXT[q.k]=q.x; });
+var DNAN={}; DNA.forEach(function(d){ DNAN[d[0]]=d[1]; });
+var BLK=[
+  {n:"Clareza e organização",ks:["q3","q4","q5","q6"]},
+  {n:"Liderança e comunicação",ks:["q7","q8","q9","q10","q11"]},
+  {n:"Crescimento",ks:["q12","q13","q14"]},
+  {n:"Reconhecimento e ambiente",ks:["q15","q16","q17","q18","q19"]},
+  {n:"Cultura (DNA UAU)",ks:DNA.map(function(d){return d[0];})}
+];
+var pw="";
+function fmt(n,d){ return Number(n).toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d}); }
+function color(a){ return a>=4?"var(--ok)":(a>=3?"var(--warn)":"var(--bad)"); }
+
+function viewLogin(msg){
+  $app.className="wrap";
+  $app.innerHTML=brand()+'<div class="card"><h1>Resultados</h1><p class="mut">Área dos sócios. Digite a senha.</p>'
+    +'<input id="pw" type="password" class="code" style="letter-spacing:0;text-transform:none" autocomplete="off" aria-label="Senha">'
+    +'<div class="err" id="err" role="alert">'+esc(msg||"")+'</div><button class="btn" id="go">Entrar</button></div>';
+  var inp=document.getElementById("pw"), btn=document.getElementById("go"), err=document.getElementById("err");
+  function go(){
+    if(!inp.value) return; btn.disabled=true; btn.textContent="Entrando…"; err.textContent="";
+    pw=inp.value; inp.value="";
+    rpc("survey_results",{p_password:pw}).then(function(r){
+      if(r && r.ok){ viewDash(r); return; }
+      pw=""; btn.disabled=false; btn.textContent="Entrar";
+      err.textContent = r && r.error==="bloqueado" ? "Muitas tentativas. Aguarde 15 minutos." : (r && r.error==="sem_senha" ? "A senha do painel ainda não foi definida." : "Senha incorreta.");
+    }).catch(function(){ pw=""; btn.disabled=false; btn.textContent="Entrar"; err.textContent="Sem conexão. Tente de novo."; });
+  }
+  btn.onclick=go; inp.onkeydown=function(e){ if(e.key==="Enter") go(); };
+}
+
+function item(t,avg){
+  return '<div class="item"><div class="t">'+esc(t)+'</div><div class="v" style="color:'+color(avg)+'">'+fmt(avg,2)+'</div>'
+    +'<div class="b"><i style="width:'+Math.max(2,(avg-1)/4*100)+'%;background:'+color(avg)+'"></i></div></div>';
+}
+
+function viewDash(r){
+  $app.className="wrap wide";
+  var h=brand()+'<div class="top"><h1 style="margin:0">Resultados <span class="grad-text">2026</span></h1>'
+    +'<span class="pill g">'+Number(r.count)+' resposta'+(r.count===1?"":"s")+' recebida'+(r.count===1?"":"s")+'</span></div>';
+  if(!r.enough){
+    h+='<div class="card" style="margin-top:16px"><h2>Aguardando respostas</h2><p class="mut">Para proteger o anonimato, os resultados só aparecem a partir de 3 respostas. '
+      +(r.count<3?'Faltam '+(3-Number(r.count))+'.':'')+'</p></div>';
+    $app.innerHTML=h; return;
+  }
+  var S=r.scores, e=r.enps, tot=e.promoters+e.passives+e.detractors;
+  var pP=tot?e.promoters/tot*100:0, pD=tot?e.detractors/tot*100:0, pN=100-pP-pD, enps=Math.round(pP-pD);
+  var q1=S.q1?S.q1.avg:null, q2=S.q2?S.q2.avg:null;
+  h+='<div class="kpis" style="margin-top:16px">'
+    +'<div class="card kpi"><h3 class="mut">Nota média da equipe (satisfação geral)</h3><div class="big grad-text">'+(q1===null?"–":fmt(q1,1))+'<small> / 10</small></div></div>'
+    +'<div class="card kpi"><h3 class="mut">eNPS (recomendaria a UAU)</h3><div class="big grad-text">'+(enps>0?"+":"")+enps+'</div>'
+    +'<div class="pills"><span class="pill g">Promotores '+fmt(pP,0)+'%</span><span class="pill y">Neutros '+fmt(pN,0)+'%</span><span class="pill r">Detratores '+fmt(pD,0)+'%</span></div>'
+    +'<p class="small mut" style="margin:0">eNPS = % de promotores (notas 9 e 10) − % de detratores (notas 0 a 6). Vai de −100 a +100. Neutros (7 e 8) não entram na conta. Nota média da pergunta 2: '+(q2===null?"–":fmt(q2,1))+'.</p></div></div>';
+
+  var blocks=BLK.map(function(b){
+    var s=0,c=0; b.ks.forEach(function(k){ if(S[k]){ s+=S[k].avg*S[k].n; c+=S[k].n; } });
+    return {n:b.n,a:c?s/c:0};
+  }).filter(function(b){return b.a>0;}).sort(function(a,b){return a.a-b.a;});
+  h+='<div class="card"><h2>Média por bloco <span class="mut small">(1 a 5, do pior para o melhor)</span></h2>'+blocks.map(function(b){return item(b.n,b.a);}).join("")+'</div>';
+
+  var qs=Object.keys(S).filter(function(k){return /^q([3-9]|1[0-9])$/.test(k);}).map(function(k){return {k:k,a:S[k].avg};}).sort(function(a,b){return a.a-b.a;});
+  h+='<div class="card sec"><h2>Média por pergunta <span class="mut small">(1 a 5, do pior para o melhor)</span></h2>'+qs.map(function(x){return item(QTXT[x.k],x.a);}).join("")+'</div>';
+
+  var dn=DNA.filter(function(d){return S[d[0]];}).map(function(d){return {k:d[0],a:S[d[0]].avg};}).sort(function(a,b){return a.a-b.a;});
+  h+='<div class="card sec"><h2>Princípios do DNA UAU <span class="mut small">(1 a 5, do pior para o melhor)</span></h2>'+dn.map(function(x){return item(DNAN[x.k],x.a);}).join("")+'</div>';
+
+  h+='<h2 class="sec">Comentários <span class="mut small">(em ordem aleatória)</span></h2>';
+  var any=false;
+  Q.forEach(function(q){
+    var key = q.t==="open" ? q.k : q.k+"_c", list=r.comments[key];
+    if(!list||!list.length) return; any=true;
+    h+='<details class="qc"><summary>'+esc(q.x)+' <span class="mut small">('+list.length+')</span></summary>'
+      +list.map(function(c){return '<div class="cm">'+esc(c)+'</div>';}).join("")+'</details>';
+  });
+  if(!any) h+='<p class="mut">Ainda não há comentários.</p>';
+
+  h+='<div class="row" style="margin-top:22px"><button class="btn sm" id="csv" style="flex:none">Exportar tudo em CSV</button>'
+    +'<span class="small mut" style="align-self:center">Sem nome, código, data ou horário. Linhas em ordem aleatória.</span></div><div class="err" id="err" role="alert"></div>';
+  $app.innerHTML=h;
+  document.getElementById("csv").onclick=exportCsv;
+}
+
+function exportCsv(){
+  var btn=document.getElementById("csv"), err=document.getElementById("err"); btn.disabled=true; err.textContent="";
+  rpc("survey_export",{p_password:pw}).then(function(r){
+    btn.disabled=false;
+    if(!r||!r.ok||!r.enough){ err.textContent="Não foi possível exportar."; return; }
+    var cols=[];
+    Q.forEach(function(q){
+      if(q.t==="dna"){ DNA.forEach(function(d){ cols.push([d[0],"DNA - "+d[1]]); }); cols.push(["q20_c","DNA - comentário"]); }
+      else if(q.t==="open"){ cols.push([q.k,q.k.toUpperCase()+" - "+q.x]); }
+      else { cols.push([q.k,q.k.toUpperCase()+" - "+q.x]); cols.push([q.k+"_c",q.k.toUpperCase()+" - explicação"]); }
+    });
+    function cell(v){ v=(v===undefined||v===null)?"":String(v); return /[",\n\r;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
+    var lines=[cols.map(function(c){return cell(c[1]);}).join(",")];
+    r.rows.forEach(function(row){ lines.push(cols.map(function(c){return cell(row[c[0]]);}).join(",")); });
+    var blob=new Blob(["﻿"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});
+    var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="pesquisa-clima-uau.csv";
+    document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },500);
+  }).catch(function(){ btn.disabled=false; err.textContent="Sem conexão. Tente de novo."; });
+}
+
+/* ---------- roteamento ---------- */
+function route(){
+  if(location.hash==="#resultados"){ pw=""; viewLogin(); return; }
+  if(st.ticket) viewQuestion(); else viewWelcome();
+}
+window.addEventListener("hashchange",route);
+route();
+</script>
+</body>
+</html>

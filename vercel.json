@@ -18,6 +18,7 @@
       "missing": [{ "type": "query", "key": "abrir" }],
       "destination": "/api/galeria-preview?token=:token"
     },
+    { "source": "/pesquisa", "destination": "/pesquisa/index.html" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }
