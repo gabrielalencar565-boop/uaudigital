@@ -206,9 +206,10 @@ export function GestaoPanel({
 
   // Clients
   const clientsQ = useQuery({
-    queryKey: ["clients_all"],
+    // Chave própria dentro de "clients_all": outras telas guardam essa lista sem a logo
+    queryKey: ["clients_all", "logo"],
     queryFn: async () => {
-      const { data } = await supabase.from("clients").select("id, name").eq("is_active", true).order("name");
+      const { data } = await supabase.from("clients").select("id, name, logo_url").eq("is_active", true).order("name");
       return data ?? [];
     }
   });
@@ -292,7 +293,11 @@ export function GestaoPanel({
             </Button>
           )}
           <MultiFilter
-            options={(clientsQ.data ?? []).map((c) => ({ id: c.id, name: c.name }))}
+            options={(clientsQ.data ?? []).map((c) => ({
+              id: c.id,
+              name: c.name,
+              icon: <UserAvatar avatarUrl={c.logo_url} name={c.name} className="h-6 w-6" fallbackClassName="text-[9px] bg-primary/10 text-primary" />,
+            }))}
             selected={filterClients}
             onChange={setFilterClients}
             single={effectiveView === "cronograma"}
@@ -304,7 +309,7 @@ export function GestaoPanel({
             options={(membersQ.data ?? []).map((m) => ({
               id: m.user_id,
               name: m.display_name,
-              icon: <UserAvatar avatarUrl={m.avatar_url ?? undefined} name={m.display_name} loading={!avatarsPrimed && !!m.avatar_url} className="h-5 w-5" fallbackClassName="text-[9px] bg-primary/10 text-primary" />,
+              icon: <UserAvatar avatarUrl={m.avatar_url ?? undefined} name={m.display_name} loading={!avatarsPrimed && !!m.avatar_url} className="h-6 w-6" fallbackClassName="text-[9px] bg-primary/10 text-primary" />,
             }))}
             selected={filterAssignees}
             onChange={setFilterAssignees}
