@@ -56,6 +56,9 @@ import { useAgendaSpecialDates } from "@/features/agenda/hooks/use-agenda-dates"
 import { getIconById } from "@/features/agenda/components/IconPicker";
 import { AgendaReportsPanel } from "@/features/agenda/components/AgendaReportsPanel";
 import { TaskTrashPanel } from "@/features/agenda/components/TaskTrashPanel";
+import { MultiFilter } from "./components/MultiFilter";
+import { myClientIds } from "./lib/my-clients";
+import { useSquads, useSquadMembers, useClientSquads } from "@/features/projetos/hooks/use-squads";
 import { useAvatarDirectory } from "@/hooks/use-avatar-directory";
 
 const VIEW_TITLES: Record<string, string> = {
@@ -102,8 +105,9 @@ export function GestaoPanel({
   };
   const hideViewTabs = !!forcedView;
   const [search, setSearch] = useState("");
-  const [filterClient, setFilterClient] = useState("__all__");
-  const [filterAssignee, setFilterAssignee] = useState("__all__");
+  // Vazio = todos
+  const [filterClients, setFilterClients] = useState<string[]>([]);
+  const [filterAssignees, setFilterAssignees] = useState<string[]>([]);
   const [filterStage, setFilterStage] = useState("__all__");
   const { data: periodicStages = [] } = usePeriodicStages();
 
@@ -156,19 +160,19 @@ export function GestaoPanel({
     return (defaultFlow?.stage_assignees ?? {}) as StageAssignees;
   }, [flowsQ.data]);
 
-  // Get client IDs where the filtered assignee is the fixed PLANEJAMENTO assignee only.
+  // Get client IDs where one of the filtered assignees is the fixed PLANEJAMENTO assignee only.
   // Used to also surface planejamento tasks that haven't been explicitly assigned yet.
   const fixedAssigneeClientIds = useMemo(() => {
-    if (filterAssignee === "__all__") return new Set<string>();
+    if (filterAssignees.length === 0) return new Set<string>();
     const clientIds = new Set<string>();
     const planejamentoMap = stageAssignees["planejamento"];
     if (planejamentoMap) {
       for (const [clientId, userId] of Object.entries(planejamentoMap)) {
-        if (userId === filterAssignee) clientIds.add(clientId);
+        if (filterAssignees.includes(userId as string)) clientIds.add(clientId);
       }
     }
     return clientIds;
-  }, [filterAssignee, stageAssignees]);
+  }, [filterAssignees, stageAssignees]);
 
   const allChildTasksQ = usePmAllChildTasks(needsFullTaskData);
   const childTasksMap = useMemo(() => {
@@ -214,6 +218,16 @@ export function GestaoPanel({
     return m;
   }, [clientsQ.data]);
 
+  // "Meus clientes": os clientes dos squads da pessoa logada
+  const squadsQ = useSquads();
+  const squadMembersQ = useSquadMembers();
+  const clientSquadsQ = useClientSquads();
+  const myClients = useMemo(
+    () => myClientIds(user?.id, (clientsQ.data ?? []).map((c) => c.id), squadsQ.data ?? [], squadMembersQ.data ?? [], clientSquadsQ.data ?? []),
+    [user?.id, clientsQ.data, squadsQ.data, squadMembersQ.data, clientSquadsQ.data]
+  );
+  const onlyMyClients = myClients.length > 0 && filterClients.length === myClients.length && myClients.every((id) => filterClients.includes(id));
+
   // Team members
   const membersQ = useTeamMembers();
   const avatarDirectory = useAvatarDirectory({ includeProfiles: false });
@@ -228,8 +242,6 @@ export function GestaoPanel({
     () => (membersQ.data ?? []).map((m) => ({ user_id: m.user_id, display_name: m.display_name, birth_date: m.birth_date ?? null })),
     [membersQ.data]
   );
-
-  const filters = { clientId: filterClient === "__all__" ? undefined : filterClient, assigneeId: filterAssignee === "__all__" ? undefined : filterAssignee, search: search || undefined, fixedAssigneeClientIds, stage: filterStage === "__all__" ? undefined : filterStage };
 
   return (
     <div className="space-y-4">
@@ -264,33 +276,42 @@ export function GestaoPanel({
             <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input placeholder="Buscar tarefa..." value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 w-full pl-9 rounded-full text-sm border-border/30 bg-background/60" />
           </div>
-          <Select value={filterClient} onValueChange={setFilterClient}>
-            <SelectTrigger className="h-9 w-auto min-w-[140px] rounded-full text-sm border-border/30 bg-background/60">
-              <SelectValue placeholder="Todos os clientes" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">Todos os clientes</SelectItem>
-              {(clientsQ.data ?? []).map((c) =>
-              <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>
+          {effectiveView === "agenda" && myClients.length > 0 && (
+            <Button
+              type="button"
+              variant="outline"
+              aria-pressed={onlyMyClients}
+              onClick={() => setFilterClients(onlyMyClients ? [] : myClients)}
+              className={cn(
+                "h-9 gap-1.5 rounded-full px-3 text-sm font-medium",
+                onlyMyClients ? "border-transparent bg-sidebar text-sidebar-foreground shadow-md hover:bg-sidebar hover:text-sidebar-foreground" : "border-border/30 bg-background/60",
               )}
-            </SelectContent>
-          </Select>
-          <Select value={filterAssignee} onValueChange={setFilterAssignee}>
-            <SelectTrigger className="h-9 w-auto min-w-[140px] rounded-full text-sm border-border/30 bg-background/60">
-              <SelectValue placeholder="Todos os responsáveis" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__all__">Todos os responsáveis</SelectItem>
-              {(membersQ.data ?? []).map((m) =>
-              <SelectItem key={m.user_id} value={m.user_id}>
-                  <span className="flex items-center gap-2">
-                    <UserAvatar avatarUrl={m.avatar_url ?? undefined} name={m.display_name} loading={!avatarsPrimed && !!m.avatar_url} className="h-5 w-5" fallbackClassName="text-[9px] bg-primary/10 text-primary" />
-                    {m.display_name}
-                  </span>
-                </SelectItem>
-              )}
-            </SelectContent>
-          </Select>
+            >
+              <Star className="h-3.5 w-3.5" />
+              Meus clientes · {myClients.length}
+            </Button>
+          )}
+          <MultiFilter
+            options={(clientsQ.data ?? []).map((c) => ({ id: c.id, name: c.name }))}
+            selected={filterClients}
+            onChange={setFilterClients}
+            single={effectiveView === "cronograma"}
+            allLabel="Todos os clientes"
+            countLabel="clientes"
+            searchPlaceholder="Buscar cliente..."
+          />
+          <MultiFilter
+            options={(membersQ.data ?? []).map((m) => ({
+              id: m.user_id,
+              name: m.display_name,
+              icon: <UserAvatar avatarUrl={m.avatar_url ?? undefined} name={m.display_name} loading={!avatarsPrimed && !!m.avatar_url} className="h-5 w-5" fallbackClassName="text-[9px] bg-primary/10 text-primary" />,
+            }))}
+            selected={filterAssignees}
+            onChange={setFilterAssignees}
+            allLabel="Todos os responsáveis"
+            countLabel="responsáveis"
+            searchPlaceholder="Buscar pessoa..."
+          />
           <Select value={filterStage} onValueChange={setFilterStage}>
             <SelectTrigger className="h-9 w-auto min-w-[130px] rounded-full text-sm border-border/30 bg-background/60">
               <SelectValue placeholder="Todas as etapas" />
@@ -403,8 +424,8 @@ export function GestaoPanel({
           teamMembers={membersForSpecialDates}
           userId={user?.id ?? null}
           onTaskClick={(t) => openTask(t.id)}
-          filterClient={filterClient}
-          filterAssignee={filterAssignee}
+          filterClients={filterClients}
+          filterAssignees={filterAssignees}
           search={search}
           cursor={agendaCursor}
           setCursor={setAgendaCursor}
@@ -466,7 +487,7 @@ export function GestaoPanel({
           childTasksMap={childTasksMap}
           clientsMap={clientsMap}
           membersMap={membersMap}
-          filterClient={filterClient}
+          filterClient={filterClients[0] ?? "__all__"}
           onTaskClick={(t) => openTask(t.id)} />
 
         }
@@ -524,7 +545,7 @@ export function GestaoPanel({
 }
 
 // ─── Agenda Calendar View (matches main Agenda module) ───
-function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, teamMembers, userId, onTaskClick, filterClient, filterAssignee, search, cursor, setCursor, fixedAssigneeClientIds, clients, members, avatarsPrimed, isAdmin, filterStage, headerActionsEl }: {
+function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, teamMembers, userId, onTaskClick, filterClients, filterAssignees, search, cursor, setCursor, fixedAssigneeClientIds, clients, members, avatarsPrimed, isAdmin, filterStage, headerActionsEl }: {
   tasks: PmTask[];
   childTasksMap: Record<string, PmTask[]>;
   clientsMap: Record<string, string>;
@@ -532,8 +553,8 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
   teamMembers: Array<{ user_id: string; display_name: string; birth_date: string | null }>;
   userId: string | null;
   onTaskClick: (t: PmTask) => void;
-  filterClient: string;
-  filterAssignee: string;
+  filterClients: string[];
+  filterAssignees: string[];
   search: string;
   cursor: Date;
   setCursor: React.Dispatch<React.SetStateAction<Date>>;
@@ -639,11 +660,11 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
 
   const baseTasks = useMemo(() => {
     let list = tasks.filter((t) => t.status_global !== "pausado");
-    if (filterClient && filterClient !== "__all__") list = list.filter((t) => t.client_id === filterClient);
-    if (filterAssignee && filterAssignee !== "__all__") {
+    if (filterClients.length > 0) list = list.filter((t) => filterClients.includes(t.client_id));
+    if (filterAssignees.length > 0) {
       list = list.filter((t) =>
-        t.assignee_id === filterAssignee ||
-        (t.watchers ?? []).includes(filterAssignee) ||
+        (!!t.assignee_id && filterAssignees.includes(t.assignee_id)) ||
+        (t.watchers ?? []).some((id) => filterAssignees.includes(id)) ||
         // Fixed planejamento assignee só vale para tarefas que ainda estão na etapa de planejamento
         // e que não possuem um responsável explícito atribuído.
         (t.stage_current === "planejamento" && !t.assignee_id && fixedAssigneeClientIds.has(t.client_id))
@@ -660,7 +681,7 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
       );
     }
     return list;
-   }, [tasks, filterClient, filterAssignee, search, clientsMap, fixedAssigneeClientIds, filterStage]);
+   }, [tasks, filterClients, filterAssignees, search, clientsMap, fixedAssigneeClientIds, filterStage]);
 
   const isExtraTask = (t: PmTask) => !!t.is_extra_demand && !t.periodic_stage_key;
   const isFlowTask = (t: PmTask) => !t.is_extra_demand;
@@ -675,7 +696,7 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
     return { all: inMonth.length, flow: inMonth.filter(isFlowTask).length, extra: inMonth.filter(isExtraTask).length };
   }, [baseTasks, cursor]);
 
-  const hasActiveFilter = (filterClient !== "__all__") || (filterAssignee !== "__all__") || (filterStage !== "__all__") || !!search;
+  const hasActiveFilter = filterClients.length > 0 || filterAssignees.length > 0 || (filterStage !== "__all__") || !!search;
 
    const days = useMemo(() => {
     const start = startOfWeek(startOfMonth(cursor), { weekStartsOn: 0 });
@@ -766,8 +787,8 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
       const legacyExtraAssignees = legacyAssigneesByTaskId.get(lt.id) ?? [];
       const allAssignees = [lt.assigned_user_id, ...legacyExtraAssignees];
 
-      if (filterClient !== "__all__" && lt.client_id !== filterClient) continue;
-      if (filterAssignee !== "__all__" && !allAssignees.includes(filterAssignee)) continue;
+      if (filterClients.length > 0 && !filterClients.includes(lt.client_id)) continue;
+      if (filterAssignees.length > 0 && !allAssignees.some((id) => !!id && filterAssignees.includes(id))) continue;
       if (filterStage !== "__all__") {
         if (isPeriodicStageKey(filterStage)) continue; // legacy tasks never have periodic stages
         if (lt.stage !== filterStage) continue;
@@ -826,7 +847,7 @@ function AgendaCalendarView({ tasks, childTasksMap, clientsMap, membersMap, team
     }
 
     return map;
-  }, [filteredTasks, typeFilter, legacyTasksQ.data, legacyAssigneesByTaskId, filterClient, filterAssignee, filterStage, search, clientsMap]);
+  }, [filteredTasks, typeFilter, legacyTasksQ.data, legacyAssigneesByTaskId, filterClients, filterAssignees, filterStage, search, clientsMap]);
 
   const daySpecialDates = (dayKey: string) => specialDatesMap.get(dayKey) ?? [];
 
