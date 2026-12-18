@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { CollaboratorPicker } from "./CollaboratorPicker";
+import { CaptionEmojiPicker } from "./CaptionEmojiPicker";
 import { useCollaboratorStatus } from "../hooks/use-collaborators";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Calendar } from "@/components/ui/calendar";
@@ -151,12 +152,37 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
   };
   const persistCaptionRef = useRef(persistCaption);
   persistCaptionRef.current = persistCaption;
+  const changeCaption = (text: string) => {
+    setCaption(text);
+    captionRef.current = text;
+    window.clearTimeout(captionTimer.current);
+    captionTimer.current = window.setTimeout(() => persistCaptionRef.current(), 1000);
+  };
+  // Onde o cursor estava na legenda, para o emoji entrar ali. null = o campo ainda não foi tocado (vai para o fim).
+  const captionElRef = useRef<HTMLTextAreaElement>(null);
+  const captionCursorRef = useRef<{ start: number; end: number } | null>(null);
+  const insertEmoji = (emoji: string) => {
+    const text = captionRef.current;
+    const { start, end } = captionCursorRef.current ?? { start: text.length, end: text.length };
+    const next = text.slice(0, start) + emoji + text.slice(end);
+    if (next.length > CAPTION_LIMIT) { toast.error("A legenda chegou no limite de caracteres."); return; }
+    captionCursorRef.current = { start: start + emoji.length, end: start + emoji.length };
+    changeCaption(next);
+  };
+  const focusCaption = () => {
+    const el = captionElRef.current;
+    if (!el) return;
+    el.focus();
+    const cursor = captionCursorRef.current;
+    if (cursor) el.setSelectionRange(cursor.start, cursor.end);
+  };
 
   useEffect(() => {
     pubIdRef.current = publication?.id ?? null;
     const initial = publication?.caption ?? "";
     captionRef.current = initial;
     savedCaptionRef.current = initial;
+    captionCursorRef.current = null;
     setCaption(initial);
     setCarouselIndex(0);
     setCaptionExpanded(false);
@@ -1036,18 +1062,18 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
                   <Label>Legenda</Label>
-                  <span className="text-xs text-muted-foreground">{caption.length}/{CAPTION_LIMIT}</span>
+                  <div className="flex items-center gap-2">
+                    <CaptionEmojiPicker onPick={insertEmoji} onClose={focusCaption} />
+                    <span className="text-xs text-muted-foreground">{caption.length}/{CAPTION_LIMIT}</span>
+                  </div>
                 </div>
                 <Textarea
+                  ref={captionElRef}
                   value={caption}
                   maxLength={CAPTION_LIMIT}
                   rows={4}
-                  onChange={(e) => {
-                    setCaption(e.target.value);
-                    captionRef.current = e.target.value;
-                    window.clearTimeout(captionTimer.current);
-                    captionTimer.current = window.setTimeout(() => persistCaptionRef.current(), 1000);
-                  }}
+                  onChange={(e) => changeCaption(e.target.value)}
+                  onSelect={(e) => { captionCursorRef.current = { start: e.currentTarget.selectionStart, end: e.currentTarget.selectionEnd }; }}
                   onBlur={persistCaption}
                   placeholder="Escreva ou revise a legenda..."
                 />
@@ -1132,10 +1158,10 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
                       </button>
                     </PopoverTrigger>
                     <PopoverContent
-                      className="flex max-h-[calc(var(--radix-popover-content-available-height,100vh)-8px)] w-40 flex-col p-2"
+                      className="flex max-h-[calc(var(--radix-popover-content-available-height,100vh)-8px)] w-40 flex-col overflow-y-auto p-2"
                       align="start"
                       side="bottom"
-                      avoidCollisions={false}
+                      collisionPadding={8}
                     >
                       <div className="mb-2 shrink-0 border-b pb-2">
                         <input
@@ -1176,10 +1202,19 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
                           18h
                         </button>
                       </div>
+                      {publication.publish_time && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="-mt-1 mb-2 h-8 w-full shrink-0"
+                          onClick={() => { save({ publish_time: null }); setTimeOpen(false); }}
+                        >
+                          Limpar
+                        </Button>
+                      )}
                       <div
                         ref={timeListRef}
-                        className="flex min-h-0 max-h-[240px] flex-col gap-1 overflow-y-auto"
-                        onWheel={(e) => { e.currentTarget.scrollTop += e.deltaY; }}
+                        className="flex min-h-[112px] max-h-[240px] flex-col gap-1 overflow-y-auto"
                       >
                         {TIME_SLOTS.map((t) => (
                           <button
@@ -1203,19 +1238,7 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
                           </button>
                         ))}
                       </div>
-                      {publication.publish_time && (
-                        <div className="mt-2 border-t pt-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="w-full"
-                            onClick={() => { save({ publish_time: null }); setTimeOpen(false); }}
-                          >
-                            Limpar
-                          </Button>
-                        </div>
-                      )}
-                    </PopoverContent>
+</PopoverContent>
                   </Popover>
                 </div>
               </div>
