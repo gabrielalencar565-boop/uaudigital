@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
@@ -25,13 +25,13 @@ interface MultiFilterProps {
 
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-function Box({ checked }: { checked: boolean }) {
-  return (
-    <span className={cn("mr-2 flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border", checked ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/40")}>
-      {checked && <Check className="h-3 w-3" />}
-    </span>
+// Marcado = linha toda roxa. As variantes data-[selected] são o destaque do teclado/mouse da lista,
+// que sem isso cobriria o roxo com o cinza.
+const itemClass = (checked: boolean) =>
+  cn(
+    "mb-0.5 gap-2 rounded-md",
+    checked && "bg-sidebar text-sidebar-foreground data-[selected='true']:bg-sidebar data-[selected=true]:text-sidebar-foreground data-[selected=true]:brightness-110",
   );
-}
 
 export function MultiFilter({ options, selected, onChange, allLabel, countLabel, searchPlaceholder, single }: MultiFilterProps) {
   const chosen = options.filter((o) => selected.includes(o.id));
@@ -63,14 +63,12 @@ export function MultiFilter({ options, selected, onChange, allLabel, countLabel,
           <CommandList>
             <CommandEmpty>Nada encontrado.</CommandEmpty>
             <CommandGroup>
-              <CommandItem value="__all__" keywords={[allLabel]} onSelect={() => onChange([])}>
-                <Box checked={chosen.length === 0} />
+              <CommandItem value="__all__" keywords={[allLabel]} onSelect={() => onChange([])} aria-checked={chosen.length === 0} className={itemClass(chosen.length === 0)}>
                 {allLabel}
               </CommandItem>
               {options.map((o) => (
-                <CommandItem key={o.id} value={o.id} keywords={[o.name]} onSelect={() => toggle(o.id)}>
-                  <Box checked={selected.includes(o.id)} />
-                  {o.icon && <span className="mr-2 shrink-0">{o.icon}</span>}
+                <CommandItem key={o.id} value={o.id} keywords={[o.name]} onSelect={() => toggle(o.id)} aria-checked={selected.includes(o.id)} className={itemClass(selected.includes(o.id))}>
+                  {o.icon && <span className="shrink-0">{o.icon}</span>}
                   <span className="truncate">{o.name}</span>
                 </CommandItem>
               ))}
