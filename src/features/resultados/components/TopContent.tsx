@@ -16,7 +16,7 @@ const FORMATS: Record<string, { label: string; icon: typeof ImageIcon }> = {
 
 const compactNumber = (n: number) => n.toLocaleString("pt-BR", { notation: "compact", maximumFractionDigits: 1 });
 
-function Thumb({ url, icon: Icon }: { url: string | null; icon: typeof ImageIcon }) {
+export function Thumb({ url, icon: Icon }: { url: string | null; icon: typeof ImageIcon }) {
   const [failed, setFailed] = useState(false);
   if (!url || failed) {
     return (
