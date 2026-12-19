@@ -79,12 +79,15 @@ function metricValue(entry: any): number | null {
 }
 
 // Per-day totals Instagram only exposes as window totals (not a daily series): link-in-bio taps,
-// views and profile visits. Each day is its own 1-day window, and only days we don't have yet (plus
-// the last two, which Instagram may still revise) are requested, so after the first run this is just
-// a few calls. Every metric is probed separately first so one unsupported metric can't sink the rest.
+// views and profile visits. Each day is its own 1-day window, and every day of the series is asked
+// again on each sync: Instagram revises numbers for up to 48h, and a day captured early would
+// otherwise stay low forever. Every metric is probed separately first so one unsupported metric
+// can't sink the rest.
+// Note: profile_links_taps is NOT the bio link — it counts the contact buttons (call, email, text,
+// address). The bio link is website_clicks.
 type DailyCol = "profile_link_taps" | "views" | "profile_views";
 const DAILY_METRICS: { col: DailyCol; candidates: string[] }[] = [
-  { col: "profile_link_taps", candidates: ["profile_links_taps", "website_clicks"] },
+  { col: "profile_link_taps", candidates: ["website_clicks"] },
   { col: "views", candidates: ["views"] },
   { col: "profile_views", candidates: ["profile_views"] },
 ];
@@ -95,7 +98,6 @@ async function collectDailyTotals(
   host: GraphHost,
   igUserId: string,
   token: string,
-  existing: Map<string, Record<string, unknown>>,
   seriesStart: Date,
   todayStart: Date,
 ): Promise<{ values: Map<string, Partial<Record<DailyCol, number>>>; status: Record<string, string> }> {
@@ -130,11 +132,7 @@ async function collectDailyTotals(
   if (resolved.length === 0) return { values, status };
 
   const days: Date[] = [];
-  for (let d = new Date(seriesStart); d < newest; d = new Date(d.getTime() + DAY_MS)) {
-    const recent = d.getTime() >= todayStart.getTime() - 3 * DAY_MS;
-    const row = existing.get(isoDay(d));
-    if (recent || resolved.some((r) => row?.[r.col] == null)) days.push(d);
-  }
+  for (let d = new Date(seriesStart); d < newest; d = new Date(d.getTime() + DAY_MS)) days.push(d);
   const metricList = resolved.map((r) => r.metric).join(",");
   for (let i = 0; i < days.length; i += DAILY_CONCURRENCY) {
     await Promise.all(
@@ -283,15 +281,13 @@ async function syncClient(admin: Admin, clientId: string) {
     .select(["snapshot_date", ...PRESERVED].join(", "))
     .eq("client_id", clientId)
     .gte("snapshot_date", isoDay(seriesStart));
-  const existingByDate = new Map<string, Record<string, unknown>>();
   for (const r of (existingRows ?? []) as Record<string, unknown>[]) {
-    existingByDate.set(r.snapshot_date as string, r);
     const target = rows.get(r.snapshot_date as string);
     if (!target) continue;
     for (const col of PRESERVED) if (target[col] === undefined && r[col] != null) target[col] = r[col];
   }
 
-  const daily = await collectDailyTotals(host, igUserId, token, existingByDate, seriesStart, todayStart);
+  const daily = await collectDailyTotals(host, igUserId, token, seriesStart, todayStart);
   for (const [date, entry] of daily.values) Object.assign(row(date), entry);
 
   // Net new followers per day (can be negative). Same end_time → previous-day attribution as reach.
