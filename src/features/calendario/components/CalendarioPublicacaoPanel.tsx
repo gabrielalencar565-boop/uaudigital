@@ -5,7 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { addDays, format, parseISO, startOfWeek } from "date-fns";
 import { ptBR } from "date-fns/locale";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { ChevronDown, ChevronLeft, ChevronRight, Film, LayoutGrid, List, Grid3x3, Image as ImageIcon, Link2, Copy, RefreshCw, ArrowUpRight, UserRound, CircleDashed, Clock, AlertTriangle, CheckCircle2, Check, CalendarDays, Wand2, Bookmark, Play, Instagram, Plus, Send, SquareCheck, Trash2, X, ArchiveRestore } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Film, LayoutGrid, List, Grid3x3, Image as ImageIcon, Link2, Copy, RefreshCw, ArrowUpRight, UserRound, CircleDashed, Clock, AlertTriangle, CheckCircle2, Check, CalendarDays, Wand2, Bookmark, Play, Instagram, Plus, Send, SquareCheck, Trash2, X, ArchiveRestore, Lock } from "lucide-react";
 import { TAG_COLORS, stageLabel } from "@/features/gestao/pm-constants";
 import { DndContext, PointerSensor, useDraggable, useDroppable, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { CSS } from "@dnd-kit/utilities";
@@ -40,6 +40,8 @@ import { PublicationCard, CONTENT_TYPE_ICON, publicationTypeColor, publicationTy
 import { PublicationPreviewPanel } from "./PublicationPreviewPanel";
 import { QuickAddPublicationDialog } from "./QuickAddPublicationDialog";
 import { CalendarPeriodButton } from "./CalendarPeriodButton";
+import { useMonthPlan } from "@/features/plano-mes/hooks/use-month-plan";
+import { isLocked, planMonthOfCycle, planTitle } from "@/features/plano-mes/lib/month-plan";
 import { useConnectInstagram, useDisconnectInstagram, useInstagramConnections } from "../hooks/use-instagram";
 import { MetricSparkCard } from "@/features/meu-painel/components/MetricSparkCard";
 
@@ -53,6 +55,8 @@ interface Props {
   // `alertRequest` goes up each time the person asks to be taken to them (scrolls to the first and makes them pulse).
   alertUnscheduled?: boolean;
   alertRequest?: number;
+  /** leva à aba Planejamento, no mês que ainda não tem plano */
+  onGoToPlanning?: (month: string) => void;
 }
 
 // Grid/list/feed cards only ever show a post's cover at a few hundred px — the originals
@@ -308,7 +312,7 @@ function DropZone({ id, children, className }: { id: string; children: React.Rea
   );
 }
 
-export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHandled, fixedClientId, alertUnscheduled = false, alertRequest = 0 }: Props) {
+export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHandled, fixedClientId, alertUnscheduled = false, alertRequest = 0, onGoToPlanning }: Props) {
   const { dayFor } = useMagicNumberConfig();
   const [clientId, setClientId] = useState<string | null>(fixedClientId ?? null);
   useEffect(() => {
@@ -430,6 +434,19 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
   const cycleEndKey = calendar?.cycle_end ?? stdEndKey;
   const periodStart = useMemo(() => parseISO(cycleStartKey), [cycleStartKey]);
   const periodEnd = useMemo(() => parseISO(cycleEndKey), [cycleEndKey]);
+
+  // Plano do mês: enquanto não for definido, não se cria publicação nova neste ciclo.
+  const planMonth = clientId ? planMonthOfCycle(cycleStartKey) : null;
+  const monthPlanQ = useMonthPlan(clientId, planMonth);
+  const planLocked = !!planMonth && monthPlanQ.isSuccess && isLocked(planMonth, monthPlanQ.data);
+  const openQuickAdd = (key: string) => {
+    if (planLocked) {
+      toast.error("Defina o plano do mês antes de criar publicações.");
+      return;
+    }
+    setQuickAddDate(key);
+    setQuickAddOpen(true);
+  };
 
   // "Publicações sem data" — cross-cycle (see useUnscheduledPublicationsForClient).
   const unscheduledPubsQ = useUnscheduledPublicationsForClient(clientId);
@@ -1532,6 +1549,14 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
         </AlertDialogContent>
       </AlertDialog>
 
+      {planLocked && planMonth && (
+        <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3">
+          <Lock className="h-4 w-4 shrink-0 text-amber-500" />
+          <p className="min-w-[14rem] flex-1 text-sm">{planTitle(planMonth)} ainda não foi definido: novas publicações ficam travadas.</p>
+          {onGoToPlanning && <Button size="sm" className="rounded-full" onClick={() => onGoToPlanning(planMonth)}>Ir para Planejamento</Button>}
+        </div>
+      )}
+
       {view !== "feed" && (
       <div className={cn(showFeedSide && "flex flex-col gap-4 md:flex-row md:items-start")}>
       <div className={cn("space-y-4", showFeedSide && "min-w-0 flex-1")}>
@@ -1572,7 +1597,7 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
                         <button
                           type="button"
                           className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-primary/10 hover:text-primary"
-                          onClick={() => { setQuickAddDate(key); setQuickAddOpen(true); }}
+                          onClick={() => openQuickAdd(key)}
                           title="Nova publicação"
                         >
                           <Plus className="h-4 w-4" />
@@ -1657,10 +1682,7 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
                               <button
                                 type="button"
                                 className="h-5 w-5 rounded-md flex items-center justify-center text-muted-foreground/40 hover:text-primary hover:bg-primary/10 transition opacity-0 group-hover/cell:opacity-100"
-                                onClick={() => {
-                                  setQuickAddDate(key);
-                                  setQuickAddOpen(true);
-                                }}
+                                onClick={() => openQuickAdd(key)}
                                 title="Nova publicação"
                               >
                                 <Plus className="h-3 w-3" />

@@ -40,9 +40,11 @@ interface Props {
   clients: { id: string; name: string }[];
   members: { id: string; name: string; avatar?: string }[];
   defaultDate?: string;
+  /** já abre com cliente, etapa e mês do conteúdo ("01" a "12") escolhidos */
+  preset?: { clientId: string; stage: string; monthRef: string };
 }
 
-export function AgendaQuickCreateDialog({ open, onClose, clients, members, defaultDate }: Props) {
+export function AgendaQuickCreateDialog({ open, onClose, clients, members, defaultDate, preset }: Props) {
   const createTask = useCreatePmTask();
   const { stageAssignees } = useDefaultFlowWithDates();
   const { data: periodicStages = [] } = usePeriodicStages();
@@ -85,8 +87,9 @@ export function AgendaQuickCreateDialog({ open, onClose, clients, members, defau
     setCustomTitle("");
     setIsFreelancer(false);
     setFreelancerName("");
-    setClientId("");
-    setStage("");
+    setClientId(preset?.clientId ?? "");
+    setStage(preset?.stage ?? "");
+    if (preset) setMonthRef(preset.monthRef);
     setSelectedMemberIds([]);
     setPeriodicClientName("");
     setPeriodicTime("");

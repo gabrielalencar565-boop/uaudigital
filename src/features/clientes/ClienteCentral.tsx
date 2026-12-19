@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { AlertTriangle, BarChart3, CalendarDays, ChevronLeft, FileText, Instagram, Settings } from "lucide-react";
+import { AlertTriangle, BarChart3, CalendarDays, ChevronLeft, FileText, Instagram, Settings, Target } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import { describeUnscheduled, useUnscheduledPosts } from "./hooks/use-unscheduled-posts";
@@ -11,9 +11,12 @@ import { ClientResults } from "@/features/resultados/components/ClientResults";
 import { ClienteDocumentos } from "./components/ClienteDocumentos";
 import { ClienteConfiguracoes } from "./components/ClienteConfiguracoes";
 import { InstagramHeldPostsDialog } from "./components/InstagramHeldPostsDialog";
+import { PlanningTab } from "@/features/plano-mes/components/PlanningTab";
+import { defaultPlanningMonth } from "@/features/plano-mes/lib/month-plan";
 import { getPendingCalendarioFocus, setPendingCalendarioFocus, subscribePendingCalendarioFocus, type CalendarioFocusRequest } from "@/lib/pending-calendario-focus-store";
 
 const SECTIONS = [
+  { key: "planejamento", label: "Planejamento", icon: Target },
   { key: "cronograma", label: "Cronograma", icon: CalendarDays },
   { key: "resultados", label: "Resultados", icon: BarChart3 },
   { key: "documentos", label: "Documentos", icon: FileText },
@@ -31,6 +34,9 @@ export function ClienteCentral({ clientId, onBack }: { clientId: string; onBack:
   const [params, setParams] = useSearchParams();
   const section = (SECTIONS.find((s) => s.key === params.get("secao"))?.key ?? "cronograma") as SectionKey;
   const setSection = (key: SectionKey) => setParams({ secao: key }, { replace: true });
+  const monthParam = params.get("mes");
+  const planningMonth = monthParam && /^\d{4}-(0[1-9]|1[0-2])-01$/.test(monthParam) ? monthParam : defaultPlanningMonth();
+  const goToPlanning = (month: string) => setParams({ secao: "planejamento", mes: month }, { replace: true });
 
   // "Abrir no Cronograma" a partir de uma tarefa deixa um pedido pendente (cliente + ciclo + publicação);
   // o painel embutido o consome ao montar.
@@ -104,7 +110,7 @@ export function ClienteCentral({ clientId, onBack }: { clientId: string; onBack:
                 </div>
               </div>
 
-              <nav className="grid max-w-full grid-cols-4 gap-1 rounded-full bg-white/15 p-1 backdrop-blur sm:flex sm:overflow-x-auto">
+              <nav className="grid max-w-full grid-cols-5 gap-1 rounded-full bg-white/15 p-1 backdrop-blur lg:flex lg:overflow-x-auto">
                 {SECTIONS.map((s) => {
                   const active = s.key === section;
                   return (
@@ -113,7 +119,7 @@ export function ClienteCentral({ clientId, onBack }: { clientId: string; onBack:
                       type="button"
                       onClick={() => setSection(s.key)}
                       className={cn(
-                        "flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-[10px] font-medium transition-colors sm:shrink-0 sm:flex-row sm:gap-2 sm:px-4 sm:py-2 sm:text-sm",
+                        "flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1.5 text-[10px] font-medium transition-colors lg:shrink-0 lg:flex-row lg:gap-1.5 lg:px-2.5 lg:py-2 lg:text-[13px] xl:gap-2 xl:px-4 xl:text-sm",
                         active ? "bg-white text-violet-700 shadow-sm" : "text-white/80 hover:text-white",
                       )}
                     >
@@ -151,11 +157,13 @@ export function ClienteCentral({ clientId, onBack }: { clientId: string; onBack:
       )}
 
       <main className="min-w-0">
+        {section === "planejamento" && <PlanningTab clientId={clientId} clientName={client.name} month={planningMonth} onMonthChange={goToPlanning} />}
         {section === "cronograma" && <CalendarioPublicacaoPanel
             fixedClientId={clientId}
             alertUnscheduled={!!unscheduled}
             alertRequest={alertRequest}
             onOpenTask={openTask}
+            onGoToPlanning={goToPlanning}
             focusRequest={focusRequest}
             onFocusHandled={() => { setFocusRequest(null); setPendingCalendarioFocus(null); }}
           />}

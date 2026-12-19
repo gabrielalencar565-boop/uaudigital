@@ -44,9 +44,11 @@ interface Props {
   /** Tarefa de um tipo só (REV/VDO, REV/DSG, ALT/...): mostra só o bloco desse tipo, sem o outro vazio. */
   onlyType?: "video" | "design" | null;
   readOnly?: boolean;
+  /** Plano do mês pendente: não deixa criar conteúdos novos. */
+  addLocked?: boolean;
 }
 
-export function PmPlanningSubtasks({ parentTask, childTasks, membersMap, members, onSelectSubtask, activeSubtaskId, sectionTitle = "Planejamento", reviewMode, onlyType, readOnly }: Props) {
+export function PmPlanningSubtasks({ parentTask, childTasks, membersMap, members, onSelectSubtask, activeSubtaskId, sectionTitle = "Planejamento", reviewMode, onlyType, readOnly, addLocked }: Props) {
   const [showTrash, setShowTrash] = useState(false);
   const updateTask = useUpdatePmTask();
   const globalTagsQ = usePmTags();
@@ -262,6 +264,7 @@ export function PmPlanningSubtasks({ parentTask, childTasks, membersMap, members
           isReviewEditable={isReviewEditable}
           canEditNote={canEditNote}
           canReorder={!readOnly}
+          addLocked={addLocked}
         />
       )}
 
@@ -288,6 +291,7 @@ export function PmPlanningSubtasks({ parentTask, childTasks, membersMap, members
           isReviewEditable={isReviewEditable}
           canEditNote={canEditNote}
           canReorder={!readOnly}
+          addLocked={addLocked}
         />
       )}
     </div>
@@ -299,7 +303,7 @@ function PlanningSection({
   parentTask, tasks, doneCount,
   membersMap, members, onSelectSubtask, activeSubtaskId,
   selectedIds, toggleSelect, bulkConfirmOpen,
-  reviewMode, reviews, setReviews, saveReviewToDb, isReviewEditable, canEditNote, canReorder,
+  reviewMode, reviews, setReviews, saveReviewToDb, isReviewEditable, canEditNote, canReorder, addLocked,
 }: {
   type: "video" | "design";
   icon: React.ReactNode;
@@ -324,6 +328,7 @@ function PlanningSection({
   canEditNote: boolean;
   /** arrastar para mudar a ordem das subtarefas */
   canReorder: boolean;
+  addLocked?: boolean;
 }) {
   const updateTask = useUpdatePmTask();
   const reorder = useReorderPmSubtasks(parentTask.id);
@@ -461,14 +466,14 @@ function PlanningSection({
             <ChevronDown className={cn("h-3.5 w-3.5 text-muted-foreground/60 transition-transform", isOpen && "rotate-180")} />
           </button>
         </CollapsibleTrigger>
-        <button
+        {!addLocked && <button
           type="button"
           onClick={() => { setIsOpen(true); handleStartAdd(); }}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-border/60 px-3 py-1 text-xs text-muted-foreground transition hover:border-primary/40 hover:text-foreground"
         >
           <Plus className="h-3.5 w-3.5" />
           Adicionar
-        </button>
+        </button>}
       </div>
 
       <CollapsibleContent>
