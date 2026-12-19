@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertTriangle, ArrowUpRight, Copy, ExternalLink, FileDown, FileText, Link2, RefreshCw } from "lucide-react";
+import { AlertTriangle, ArrowUpRight, Copy, ExternalLink, FileDown, FileText, Link2, Presentation, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { useCompareSetting } from "../hooks/use-compare-setting";
 import { PeriodFilter } from "./PeriodFilter";
 import { ReportView } from "./ReportView";
+import { ReportDeck } from "./ReportDeck";
 import { ClientInsights, InsightsButton } from "./ClientInsights";
 import { resolveRange, type PeriodSelection, type PresetPeriod, type ReportData } from "../lib/report-metrics";
 import {
@@ -20,7 +21,7 @@ import {
 const DEFAULT_PERIOD: PresetPeriod = 30;
 
 // The shared link only stores a preset (7/15/30/60/90); a custom range falls back to the default one.
-function ShareReport({ clientId, selection }: { clientId: string; selection: PeriodSelection }) {
+function ShareReport({ clientId, selection, onPresent }: { clientId: string; selection: PeriodSelection; onPresent: () => void }) {
   const days: PresetPeriod = selection.kind === "preset" ? selection.days : DEFAULT_PERIOD;
   const linkQ = useReportLink(clientId);
   const save = useSaveReportLink();
@@ -56,6 +57,13 @@ function ShareReport({ clientId, selection }: { clientId: string; selection: Per
         <div>
           <p className="text-sm font-semibold">Relatório para o cliente</p>
           <p className="text-xs text-muted-foreground">Uma página com os gráficos e um resumo em linguagem simples, sem precisar de login.</p>
+        </div>
+
+        <div className="space-y-1">
+          <Button variant="outline" className="w-full gap-1.5" onClick={onPresent}>
+            <Presentation className="h-4 w-4" /> Apresentação mensal (PDF)
+          </Button>
+          <p className="text-xs text-muted-foreground">6 páginas, com o período escolhido acima. Você revisa os textos antes de baixar.</p>
         </div>
 
         {!link ? (
@@ -130,9 +138,11 @@ export function ClientResults({ clientId, clientName, logoUrl, username }: { cli
   const range = useMemo(() => resolveRange(selection), [selection]);
   const [compare, setCompare] = useCompareSetting();
   const [showInsights, setShowInsights] = useState(false);
+  const [showDeck, setShowDeck] = useState(false);
   useEffect(() => {
     setNeedsReauth(false);
     setShowInsights(false);
+    setShowDeck(false);
   }, [clientId]);
 
   const snapshotsQ = useMetricSnapshots(clientId);
@@ -166,7 +176,7 @@ export function ClientResults({ clientId, clientName, logoUrl, username }: { cli
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-end gap-2">
         <PeriodFilter value={selection} onChange={setSelection} />
-        <ShareReport clientId={clientId} selection={selection} />
+        <ShareReport clientId={clientId} selection={selection} onPresent={() => setShowDeck(true)} />
         <label htmlFor="client-compare" className="flex h-9 cursor-pointer items-center gap-2 rounded-full border border-border/60 px-3 text-xs text-muted-foreground">
           Comparar com o período anterior
           <Switch id="client-compare" checked={compare} onCheckedChange={setCompare} />
@@ -191,6 +201,7 @@ export function ClientResults({ clientId, clientName, logoUrl, username }: { cli
       <InsightsButton clientId={clientId} selection={selection} onOpen={() => setShowInsights(true)} />
 
       <ReportView data={report} range={range} mode="internal" compare={compare} />
+      {showDeck && <ReportDeck clientId={clientId} data={report} range={range} onClose={() => setShowDeck(false)} />}
     </div>
   );
 }
