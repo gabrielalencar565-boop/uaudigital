@@ -3,6 +3,8 @@ import { format } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { isMagic2StageActive, type Magic2StageKey } from "@/features/magic2/magic2-stages";
 import { useMagicNumberConfig } from "@/features/data/queries";
+import { cycleMonthYear } from "@/features/data/dia-d";
+import { fillMonth } from "@/features/magic2/lib/month-fill";
 
 function dateOnly(year: number, month: number, day: number) {
   // DATE no backend: YYYY-MM-DD
@@ -31,9 +33,17 @@ export type Magic2StageRow = {
 };
 
 export function useMagic2Month(year: number, month: number) {
+  const { dayFor } = useMagicNumberConfig();
   return useQuery({
     queryKey: ["magic2", "month", { year, month }],
     queryFn: async () => {
+      // quem não foi encerrado continua aparecendo, mesmo depois do prazo do contrato
+      try {
+        await fillMonth(year, month, cycleMonthYear(new Date(), dayFor));
+      } catch (error) {
+        console.warn("fillMonth falhou:", error);
+      }
+
       const cyclesRes = await supabase
         .from("magic2_cycles")
         .select("id, client_id, year, month, due_date, is_active, magic2_clients ( id, name )")

@@ -59,7 +59,7 @@ export function ClientesGrid({ onSelect }: { onSelect: (clientId: string) => voi
                   {handle ? (
                     <span className="flex items-center gap-1 truncate text-xs text-muted-foreground"><Instagram className="h-3 w-3 shrink-0" /> @{handle}</span>
                   ) : (
-                    <span className="truncate text-xs text-muted-foreground/70">{c.plan_name ?? "Instagram não conectado"}</span>
+                    <span className="truncate text-xs text-muted-foreground/70">Instagram não conectado</span>
                   )}
                   {unscheduled.get(c.id) && (() => {
                     const u = unscheduled.get(c.id)!;

@@ -183,6 +183,14 @@ export function FinDespesasDetalhadasTab() {
     };
   }, [form.kind, form.installment_total, form.first_month, form.first_year, year, month]);
 
+  /** Recorrente que vem de um ano anterior: a linha gravada é de lá e não pode ser mexida daqui. */
+  const fromEarlierYear = (e: FinExpense) => !!e.is_recurring && !e.installment_total && (e.anchor_year ?? e.year) < year;
+  const remove = (e: FinExpense) => {
+    if (!fromEarlierYear(e)) return deleteExp.mutate({ id: e.id, year, month });
+    endRecurring.mutate({ original: e, endMonth: month, year },
+      { onSuccess: () => toast.success(`Encerrada a partir de ${MONTH_NAMES[month - 1]}; os meses anteriores ficam como estavam`) });
+  };
+
   const save = () => {
     const plan = form.kind === "parcelada" ? installmentPlan : null;
     const common = {
@@ -203,8 +211,11 @@ export function FinDespesasDetalhadasTab() {
       } as any, { onSuccess: () => setDialogOpen(false) });
       return;
     }
+    // deixou de ser recorrente num ano seguinte: encerra a antiga daqui em diante e lança a nova
+    const replaces = editing && fromEarlierYear(editing);
+    if (replaces) endRecurring.mutate({ original: editing, endMonth: month, year });
     upsertExp.mutate({
-      ...(editing ? { id: editing.id } : {}), ...common,
+      ...(editing && !replaces ? { id: editing.id } : {}), ...common,
       year: plan ? plan.anchorYear : year, month: plan ? plan.anchorMonth : month, status: "pendente", is_recurring: false,
       installment_total: plan ? plan.total : null, installment_current: plan ? plan.current : null, starts_at_month: false, paid_at: null,
     } as any, { onSuccess: () => setDialogOpen(false) });
@@ -333,7 +344,7 @@ export function FinDespesasDetalhadasTab() {
                       <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                         <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => openEdit(e)}><Pencil className="h-3 w-3" /></Button>
                         {e.is_recurring && !e.installment_total && <Button size="icon" variant="ghost" className="h-6 w-6" title="Encerrar a partir de um mês" onClick={() => openEnd(e)}><CalendarX2 className="h-3 w-3" /></Button>}
-                        <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => deleteExp.mutate({ id: e.id, year, month })}><Trash2 className="h-3 w-3 text-destructive" /></Button>
+                        <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => remove(e)}><Trash2 className="h-3 w-3 text-destructive" /></Button>
                       </div>
                     </div>
                   </div>
@@ -377,7 +388,7 @@ export function FinDespesasDetalhadasTab() {
                       <div className="flex gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity">
                         <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => openEdit(e)}><Pencil className="h-3 w-3" /></Button>
                         {e.is_recurring && !e.installment_total && <Button size="icon" variant="ghost" className="h-6 w-6" title="Encerrar a partir de um mês" onClick={() => openEnd(e)}><CalendarX2 className="h-3 w-3" /></Button>}
-                        <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => deleteExp.mutate({ id: e.id, year, month })}><Trash2 className="h-3 w-3 text-destructive" /></Button>
+                        <Button size="icon" variant="ghost" className="h-6 w-6" onClick={() => remove(e)}><Trash2 className="h-3 w-3 text-destructive" /></Button>
                       </div>
                     </div>
                   </div>

@@ -2,7 +2,7 @@ import { PropsWithChildren, useEffect, useMemo, useState } from "react";
 import { normalizeAvatarUrl } from "@/lib/avatar-url";
 import {
   CalendarDays, ChevronDown, CircleHelp, FileSpreadsheet, Receipt, Target, TrendingUp, Trophy,
-  Users, PanelLeftClose, ArrowRightLeft, House, ListChecks, Sun, ChartPie, Wallet, Handshake, Instagram, SlidersHorizontal, Images } from
+  Users, PanelLeftClose, ArrowRightLeft, House, ListChecks, Sun, ChartPie, Wallet, Handshake, Instagram, SlidersHorizontal, Images, Rocket } from
   "lucide-react";
 import { toast } from "sonner";
 import { useAppSettings } from "@/features/data/queries";
@@ -63,6 +63,7 @@ export type MainTab =
 "fotos" |
 "resultados" |
 "clientes" |
+"onboarding" |
 "ajuda" |
 "configuracoes";
 
@@ -101,6 +102,7 @@ const NAV: NavEntry[] = [
 { key: "agenda_gestao", label: "Agenda", icon: CalendarDays },
 { key: "pauta_pessoas", label: "Pauta", icon: ListChecks },
 { key: "clientes", label: "Clientes", icon: Users },
+{ key: "onboarding", label: "Onboarding", icon: Rocket },
 { key: "visao_do_dia", label: "Visão do Dia", icon: Sun },
 { key: "magic2", label: "Magic Number", icon: Target },
 { key: "desempenho", label: "The Best", icon: Trophy },

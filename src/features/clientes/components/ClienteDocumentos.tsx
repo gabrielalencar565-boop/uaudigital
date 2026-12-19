@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ChevronDown, Copy, ExternalLink, Pencil, FileText, FolderOpen, Link2, Paperclip, Palette, Plus, ScrollText, Trash2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -201,8 +202,14 @@ export function ClienteDocumentos({ clientId }: { clientId: string }) {
   const driveFolderId = driveFolderQ.data ?? null;
   const docsQ = useClientDocuments(clientId);
   const remove = useDeleteClientDocument(clientId);
-  const [adding, setAdding] = useState<DocumentKind | null>(null);
-  const [expanded, setExpanded] = useState<Set<DocumentKind>>(new Set());
+  // o onboarding chega com ?anexar=briefing (ou contrato): o bloco já abre pronto para anexar
+  const [params] = useSearchParams();
+  const asked = BLOCKS.find((b) => b.kind === params.get("anexar"))?.kind ?? null;
+  const [adding, setAdding] = useState<DocumentKind | null>(asked);
+  const [expanded, setExpanded] = useState<Set<DocumentKind>>(() => new Set(asked ? [asked] : []));
+  useEffect(() => {
+    if (asked) document.getElementById(`doc-${asked}`)?.scrollIntoView?.({ block: "center" });
+  }, [asked]);
   const toggleExpanded = (k: DocumentKind) => setExpanded((prev) => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const openAdd = (k: DocumentKind) => { setAdding(k); setExpanded((prev) => new Set(prev).add(k)); };
   const [editing, setEditing] = useState<string | null>(null);
@@ -220,7 +227,7 @@ export function ClienteDocumentos({ clientId }: { clientId: string }) {
           const open = adding === b.kind;
           const isExpanded = expanded.has(b.kind);
           return (
-            <section key={b.kind} className="flex flex-col rounded-2xl border border-border/30 p-4 transition-colors hover:border-border/60">
+            <section key={b.kind} id={`doc-${b.kind}`} className="flex flex-col rounded-2xl border border-border/30 p-4 transition-colors hover:border-border/60">
               <div className="flex items-center gap-2.5">
                 <b.icon className="h-4 w-4 shrink-0 text-muted-foreground" />
                 {items.length > 0 ? (

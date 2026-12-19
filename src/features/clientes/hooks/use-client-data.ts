@@ -56,33 +56,37 @@ export async function openClientDocument(doc: ClientDocument) {
   else window.location.href = data.signedUrl;
 }
 
+type NewDocument = { title: string; kind: DocumentKind; note: string | null; url?: string; file?: File };
+
+export async function addClientDocument(clientId: string, doc: NewDocument) {
+  let file_fields: Record<string, unknown> = {};
+  if (doc.file) {
+    const { data: agencyId, error: agencyErr } = await sb.rpc("current_agency_id");
+    if (agencyErr || !agencyId) throw new Error("Não foi possível identificar a agência.");
+    const safeName = doc.file.name.replace(/[^\w.\-]+/g, "_");
+    const path = `${agencyId}/${clientId}/${crypto.randomUUID()}-${safeName}`;
+    const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, doc.file, { contentType: doc.file.type || undefined });
+    if (upErr) throw upErr;
+    file_fields = { storage_path: path, file_name: doc.file.name, file_size: doc.file.size };
+  }
+  const { error } = await sb.from("client_documents").insert({
+    client_id: clientId,
+    title: doc.title,
+    kind: doc.kind,
+    note: doc.note,
+    url: doc.url ?? null,
+    ...file_fields,
+  });
+  if (error) {
+    if (file_fields.storage_path) await supabase.storage.from(BUCKET).remove([file_fields.storage_path as string]);
+    throw error;
+  }
+}
+
 export function useAddClientDocument(clientId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (doc: { title: string; kind: DocumentKind; note: string | null; url?: string; file?: File }) => {
-      let file_fields: Record<string, unknown> = {};
-      if (doc.file) {
-        const { data: agencyId, error: agencyErr } = await sb.rpc("current_agency_id");
-        if (agencyErr || !agencyId) throw new Error("Não foi possível identificar a agência.");
-        const safeName = doc.file.name.replace(/[^\w.\-]+/g, "_");
-        const path = `${agencyId}/${clientId}/${crypto.randomUUID()}-${safeName}`;
-        const { error: upErr } = await supabase.storage.from(BUCKET).upload(path, doc.file, { contentType: doc.file.type || undefined });
-        if (upErr) throw upErr;
-        file_fields = { storage_path: path, file_name: doc.file.name, file_size: doc.file.size };
-      }
-      const { error } = await sb.from("client_documents").insert({
-        client_id: clientId,
-        title: doc.title,
-        kind: doc.kind,
-        note: doc.note,
-        url: doc.url ?? null,
-        ...file_fields,
-      });
-      if (error) {
-        if (file_fields.storage_path) await supabase.storage.from(BUCKET).remove([file_fields.storage_path as string]);
-        throw error;
-      }
-    },
+    mutationFn: (doc: NewDocument) => addClientDocument(clientId, doc),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["client_documents", clientId] });
       toast.success("Documento adicionado.");
