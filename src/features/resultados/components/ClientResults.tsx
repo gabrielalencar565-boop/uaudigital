@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { useCompareSetting } from "../hooks/use-compare-setting";
 import { PeriodFilter } from "./PeriodFilter";
 import { ReportView } from "./ReportView";
+import { ClientInsights, InsightsButton } from "./ClientInsights";
 import { resolveRange, type PeriodSelection, type PresetPeriod, type ReportData } from "../lib/report-metrics";
 import {
   InsightsError, reportUrl, useAudience, useConnectWithInsights, useMediaInsights, useMetricSnapshots,
@@ -128,7 +129,11 @@ export function ClientResults({ clientId, clientName, logoUrl, username }: { cli
   const [selection, setSelection] = useState<PeriodSelection>({ kind: "preset", days: DEFAULT_PERIOD });
   const range = useMemo(() => resolveRange(selection), [selection]);
   const [compare, setCompare] = useCompareSetting();
-  useEffect(() => setNeedsReauth(false), [clientId]);
+  const [showInsights, setShowInsights] = useState(false);
+  useEffect(() => {
+    setNeedsReauth(false);
+    setShowInsights(false);
+  }, [clientId]);
 
   const snapshotsQ = useMetricSnapshots(clientId);
   const mediaQ = useMediaInsights(clientId);
@@ -152,6 +157,10 @@ export function ClientResults({ clientId, clientName, logoUrl, username }: { cli
     sync.mutate({ clientId }, { onError: (e) => setNeedsReauth(e instanceof InsightsError && e.needsReauthorization) });
   };
   const reconnect = () => connect.mutate({ clientId }, { onSuccess: (url) => { window.location.href = url; } });
+
+  if (showInsights) {
+    return <ClientInsights key={clientId} clientId={clientId} selection={selection} onSelectionChange={setSelection} onBack={() => setShowInsights(false)} />;
+  }
 
   return (
     <div className="space-y-6">
@@ -178,6 +187,8 @@ export function ClientResults({ clientId, clientName, logoUrl, username }: { cli
           </Button>
         </div>
       )}
+
+      <InsightsButton clientId={clientId} selection={selection} onOpen={() => setShowInsights(true)} />
 
       <ReportView data={report} range={range} mode="internal" compare={compare} />
     </div>
