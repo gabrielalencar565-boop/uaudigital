@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Camera, Check, CircleDashed, Instagram, Plug, Shield, Trash2, Unplug } from "lucide-react";
 import { toast } from "sonner";
@@ -380,11 +381,20 @@ function InstagramCard({ clientId }: { clientId: string }) {
 }
 
 export function ClienteConfiguracoes({ clientId }: { clientId: string }) {
+  // o onboarding chega com ?ver=instagram: a página desce até o cartão de conexão
+  const [params] = useSearchParams();
+  const view = params.get("ver");
+  useEffect(() => {
+    if (view === "instagram") document.getElementById("cartao-instagram")?.scrollIntoView?.({ block: "center" });
+  }, [view]);
+
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <PhotoCard clientId={clientId} />
       <SquadCard clientId={clientId} />
-      <InstagramCard clientId={clientId} />
+      <div id="cartao-instagram" className="grid">
+        <InstagramCard clientId={clientId} />
+      </div>
     </div>
   );
 }

@@ -5,18 +5,18 @@ import type { FinExpense } from "../hooks/use-financial-data";
  *
  * Rules:
  * 1. Direct expenses for this month are always included.
- * 2. Recurring (non-installment) expenses carry over to the other months of the same year. A recurring expense can have several
- *    versions (a raise creates a new version from the month it was edited): the month shows the latest version that starts on or
- *    before it; months before the first version keep showing the first one, as they always did (unless it was created with
- *    `starts_at_month`, which means it only starts at its month).
+ * 2. Recurring (non-installment) expenses carry over to the following months and years until they are ended. A recurring expense
+ *    can have several versions (a raise creates a new version from the month it was edited): the month shows the latest version that
+ *    starts on or before it; months of the first year before the first version keep showing the first one, as they always did
+ *    (unless it was created with `starts_at_month`, which means it only starts at its month).
  * 3. Installment expenses carry over until all installments are done, even across years:
  *    - Created in month S (of year Y) with installment_current=C, installment_total=N
  *    - Appears in months S through S+(N-C), counting months straight through year ends (Dec → Jan)
  *    - Displayed installment_current = C + (months between S and the target month)
  *
- * A recurring expense with `ends_at_month` stops appearing from that month on (same year).
+ * A recurring expense with `ends_at_month` stops appearing from that month of that year on, including the following years.
  *
- * `allExpenses` may include installment rows from earlier years (see useFinAllExpenses); recurring ones from other years are ignored.
+ * `allExpenses` includes installment and recurring rows from earlier years (see useFinAllExpenses).
  * Calculated copies carry `anchor_year`/`anchor_month`: where the row that really applies is stored.
  */
 export function buildEffectiveExpenses(
@@ -34,7 +34,7 @@ export function buildEffectiveExpenses(
 
   allExpenses.forEach((e) => {
     if (e.is_recurring && !e.installment_total) {
-      if (e.year !== targetYear) return; // recurring only lives inside its own year
+      if (e.year > targetYear) return;
       const key = e.series_id ?? e.id;
       series.set(key, [...(series.get(key) ?? []), e]);
       return;
@@ -63,9 +63,14 @@ export function buildEffectiveExpenses(
   });
 
   series.forEach((versions) => {
-    const ordered = [...versions].sort((a, b) => a.month - b.month);
-    const applying = [...ordered].reverse().find((v) => v.month <= targetMonth) ?? (ordered[0].starts_at_month ? undefined : ordered[0]);
+    const index = (v: FinExpense) => v.year * 12 + (v.month - 1);
+    const ordered = [...versions].sort((a, b) => index(a) - index(b));
+    const [first] = ordered;
+    const applying = [...ordered].reverse().find((v) => index(v) <= targetIndex)
+      ?? (first.year === targetYear && !first.starts_at_month ? first : undefined);
     if (!applying) return; // ainda não começou: a recorrente foi cadastrada com "vale a partir de" num mês depois deste
+    // encerrada num ano anterior: não volta no seguinte
+    if (applying.year < targetYear && ordered.some((v) => v.year === applying.year && v.ends_at_month)) return;
     if (directIds.has(applying.id)) return; // the version stored in this very month is already in the list
     // another version stored in this month (stored rows were added above) already covers the series
     if (ordered.some((v) => directIds.has(v.id))) return;

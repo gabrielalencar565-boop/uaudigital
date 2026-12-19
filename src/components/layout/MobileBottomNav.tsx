@@ -3,7 +3,7 @@ import {
   Home, ClipboardList, Eye, DollarSign,
   CalendarDays, PieChart, Workflow,
   Target, Trophy, Users, Receipt, FileSpreadsheet,
-  ArrowRightLeft, TrendingUp, Settings, Briefcase, Ellipsis, CircleHelp, ChevronRight, Instagram, Images,
+  ArrowRightLeft, TrendingUp, Settings, Briefcase, Ellipsis, CircleHelp, ChevronRight, Instagram, Images, Rocket,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -52,7 +52,7 @@ function resolveActiveBottom(tab: MainTab): string {
   if (tab === "meu_painel") return "home";
   // Comercial, Financeiro, Ajuda and Configurações are inside "Mais"
   // (Fluxos is opened from Configurações, so it belongs to the same slot)
-  if (tab === "comercial" || tab === "fotos" || tab === "ajuda" || tab === "configuracoes" || tab === "fluxos" || FIN_TABS.includes(tab)) return "mais";
+  if (tab === "comercial" || tab === "onboarding" || tab === "fotos" || tab === "ajuda" || tab === "configuracoes" || tab === "fluxos" || FIN_TABS.includes(tab)) return "mais";
   return "";
 }
 
@@ -106,6 +106,7 @@ export function MobileBottomNav({ tab, onTabChange, isAdmin, canSeeFinanceiro, c
     .map((sub) => (sub.key === "magic2" ? { ...sub, label: magicLabel } : sub));
 
   const moreItems: { key: MainTab; label: string; hint?: string; icon: React.ComponentType<any>; show: boolean }[] = [
+    { key: "onboarding", label: "Onboarding", icon: Rocket, show: true },
     { key: "fotos", label: "Fotos", icon: Images, show: true },
     { key: "comercial", label: "Comercial", icon: Briefcase, show: !!showComercial },
     { key: "instagram_automacoes", label: "UauChat", icon: Instagram, show: !!isAdmin },

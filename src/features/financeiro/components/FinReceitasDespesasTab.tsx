@@ -139,9 +139,14 @@ export function FinReceitasDespesasTab() {
     saveFreela.mutate({ id: f.id, contratante: f.contratante, servico: f.servico, total: f.total, date: f.date, status: pago ? "pago" : "pendente", paid_at: pago ? new Date().toISOString().slice(0, 10) : null });
   };
 
-  const toggleExpStatus = (exp: typeof allExpenses[0]) => setExpStatus(exp, exp.status === "pago" ? "pendente" : "pago");
+  // enquanto grava, outro clique não entra (dois cliques criavam o lançamento em dobro)
+  const toggleExpStatus = (exp: typeof allExpenses[0]) => {
+    if (saveRecurring.isPending) return;
+    setExpStatus(exp, exp.status === "pago" ? "pendente" : "pago");
+  };
 
   const toggleCardStatus = (cardId: string) => {
+    if (saveRecurring.isPending) return;
     const cs = cardSummaries.find(c => c.card.id === cardId);
     if (!cs) return;
     const newStatus = cs.allPaid ? "pendente" : "pago";

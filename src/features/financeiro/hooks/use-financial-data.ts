@@ -370,7 +370,7 @@ export function useUpsertFinExpense() {
     },
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: FK.expenses(v.year, v.month) });
-      qc.invalidateQueries({ queryKey: ["fin-expenses-year", v.year] });
+      qc.invalidateQueries({ queryKey: ["fin-expenses-year"] });
       toast.success("Despesa salva");
     },
     onError: (e: any) => toast.error(e.message),
@@ -407,15 +407,20 @@ export function useSaveRecurringExpense() {
 
       if (anchorIdx < viewIdx) {
         await ensureSeries();
-        const { error } = await db.from(T).insert({ ...base, status: "pendente", paid_at: null, ...changes, year, month });
+        // segundo clique antes de a tela atualizar: a versão deste mês já existe, então só muda ela
+        const { data: here, error: e0 } = await db.from(T).select("id").eq("year", year).eq("month", month).or(`series_id.eq.${seriesId},id.eq.${seriesId}`);
+        if (e0) throw e0;
+        const { error } = here?.length
+          ? await db.from(T).update(changes).eq("id", here[0].id)
+          : await db.from(T).insert({ ...base, status: "pendente", paid_at: null, ...changes, year, month });
         if (error) throw error;
       } else if (anchorIdx === viewIdx) {
         const valueChanged = RECURRING_VALUE_KEYS.some((k) => changes[k] !== undefined && String(changes[k] ?? "") !== String((original as any)[k] ?? ""));
         // recorrente que só começa neste mês não precisa guardar valor antigo para os meses de antes
         if (valueChanged && month > 1 && !original.starts_at_month) {
-          const { data: sibs, error: e1 } = await db.from(T).select("id, month").eq("year", year).or(`series_id.eq.${seriesId},id.eq.${seriesId}`);
+          const { data: sibs, error: e1 } = await db.from(T).select("id, year, month").lte("year", year).or(`series_id.eq.${seriesId},id.eq.${seriesId}`);
           if (e1) throw e1;
-          if (!(sibs ?? []).some((r: any) => r.month < month)) {
+          if (!(sibs ?? []).some((r: any) => r.year < year || r.month < month)) {
             const { error } = await db.from(T).insert({ ...base, status: "pendente", paid_at: null, year, month: 1 });
             if (error) throw error;
           }
@@ -429,7 +434,7 @@ export function useSaveRecurringExpense() {
     },
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ["fin-expenses"] });
-      qc.invalidateQueries({ queryKey: ["fin-expenses-year", v.year] });
+      qc.invalidateQueries({ queryKey: ["fin-expenses-year"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -441,16 +446,30 @@ export function useEndRecurringExpense() {
   return useMutation({
     mutationFn: async ({ original, endMonth, year }: { original: FinExpense; endMonth: number | null; year: number }) => {
       const seriesId = original.series_id ?? original.id;
-      const { error } = await (supabase as any)
+      const db = supabase as any;
+      const { data: changed, error } = await db
         .from("financial_expenses")
         .update({ ends_at_month: endMonth })
         .eq("year", year)
-        .or(`series_id.eq.${seriesId},id.eq.${seriesId}`);
+        .or(`series_id.eq.${seriesId},id.eq.${seriesId}`)
+        .select("id");
       if (error) throw error;
+      if (changed?.length || !endMonth) return;
+      // veio de um ano anterior e não tem linha neste: grava a marca do fim, sem mexer no que ficou para trás
+      if (!original.series_id) {
+        const { error: seriesError } = await db.from("financial_expenses").update({ series_id: seriesId }).eq("id", original.id);
+        if (seriesError) throw seriesError;
+      }
+      const { error: markError } = await db.from("financial_expenses").insert({
+        description: original.description, category: original.category, amount: original.amount, credit_card_id: original.credit_card_id,
+        notes: original.notes, due_day: original.due_day, is_recurring: true, installment_total: null, installment_current: null,
+        series_id: seriesId, status: "pendente", paid_at: null, year, month: endMonth, ends_at_month: endMonth,
+      });
+      if (markError) throw markError;
     },
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ["fin-expenses"] });
-      qc.invalidateQueries({ queryKey: ["fin-expenses-year", v.year] });
+      qc.invalidateQueries({ queryKey: ["fin-expenses-year"] });
     },
     onError: (e: any) => toast.error(e.message),
   });
@@ -465,7 +484,7 @@ export function useDeleteFinExpense() {
     },
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: FK.expenses(v.year, v.month) });
-      qc.invalidateQueries({ queryKey: ["fin-expenses-year", v.year] });
+      qc.invalidateQueries({ queryKey: ["fin-expenses-year"] });
       toast.success("Despesa excluída");
     },
     onError: (e: any) => toast.error(e.message),
@@ -696,8 +715,8 @@ export function useFinAllExpenses(year: number) {
       const { data, error } = await supabase
         .from("financial_expenses" as any)
         .select("*")
-        // o ano todo + as parcelas de anos anteriores, que podem terminar neste ano (ver buildEffectiveExpenses)
-        .or(`year.eq.${year},and(year.lt.${year},installment_total.not.is.null)`);
+        // o ano todo + parcelas e recorrentes de anos anteriores, que continuam neste (ver buildEffectiveExpenses)
+        .or(`year.eq.${year},and(year.lt.${year},or(installment_total.not.is.null,is_recurring.eq.true))`);
       if (error) throw error;
       return (data ?? []) as unknown as FinExpense[];
     },

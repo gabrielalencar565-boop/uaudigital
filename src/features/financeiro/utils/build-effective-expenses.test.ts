@@ -31,10 +31,29 @@ describe("buildEffectiveExpenses", () => {
     expect(buildEffectiveExpenses([], [e], 10, 2026)).toHaveLength(0);
   });
 
-  it("recorrente sem parcelas só vale dentro do próprio ano", () => {
-    const e = exp({ id: "r", is_recurring: true, month: 3, year: 2026 });
-    expect(buildEffectiveExpenses([], [e], 11, 2026)).toHaveLength(1);
+  it("recorrente continua nos anos seguintes, com o último valor, até ser encerrada", () => {
+    const antigo = exp({ id: "v1", is_recurring: true, month: 3, year: 2026, amount: 2000 });
+    const novo = exp({ id: "v2", is_recurring: true, month: 11, year: 2026, amount: 2200, series_id: "v1" });
+    const jan = buildEffectiveExpenses([], [antigo, novo], 1, 2027);
+    expect(jan.map((e) => [Number(e.amount), e.year, e.month, e.status, e.anchor_year])).toEqual([[2200, 2027, 1, "pendente", 2026]]);
+    expect(buildEffectiveExpenses([], [antigo, novo], 6, 2029)).toHaveLength(1);
+    expect(buildEffectiveExpenses([], [antigo], 12, 2025)).toHaveLength(0);
+  });
+
+  it("encerrada num ano não volta no seguinte", () => {
+    const e = exp({ id: "r", is_recurring: true, month: 1, year: 2026, ends_at_month: 11 });
+    expect(buildEffectiveExpenses([], [e], 10, 2026)).toHaveLength(1);
     expect(buildEffectiveExpenses([], [e], 1, 2027)).toHaveLength(0);
+  });
+
+  it("encerrada no ano seguinte: a marca vale daquele mês em diante e os meses antes continuam", () => {
+    const e = exp({ id: "v1", is_recurring: true, month: 1, year: 2026 });
+    const marca = exp({ id: "m", is_recurring: true, month: 4, year: 2027, series_id: "v1", ends_at_month: 4 });
+    expect(buildEffectiveExpenses([], [e, marca], 3, 2027)).toHaveLength(1);
+    expect(buildEffectiveExpenses([marca], [e, marca], 4, 2027)).toHaveLength(0);
+    expect(buildEffectiveExpenses([], [e, marca], 9, 2027)).toHaveLength(0);
+    expect(buildEffectiveExpenses([], [e, marca], 1, 2028)).toHaveLength(0);
+    expect(buildEffectiveExpenses([], [e, marca], 12, 2026)).toHaveLength(1);
   });
 
   it("o que já está lançado no mês não é duplicado", () => {

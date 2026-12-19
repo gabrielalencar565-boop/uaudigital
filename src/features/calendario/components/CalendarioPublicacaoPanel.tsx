@@ -1096,7 +1096,6 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
                 </div>
                 <div className="flex min-w-0 flex-col gap-1">
                   <span className="truncate text-base font-semibold leading-tight">{c.name}</span>
-                  {c.plan_name && <span className="truncate text-xs text-muted-foreground">{c.plan_name}</span>}
                 </div>
                 {canManageInstagram && (() => {
                   const igConn = igConnectionMap.get(c.id);

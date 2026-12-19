@@ -17,6 +17,8 @@ import { getPeriodicTime, getStageBadgeFor, stripPeriodicTime } from "@/features
 import type { PmTask } from "@/features/gestao/pm-types";
 import { CleaningTurnBanner } from "./CleaningTurnBanner";
 import { ManualPostsReminder } from "./ManualPostsReminder";
+import { OnboardingReminder } from "@/features/onboarding/components/OnboardingReminder";
+import { useMyOnboardingSteps } from "@/features/onboarding/hooks/use-onboarding";
 
 /** Horário da tarefa ("HH:MM"): o de entrega ou, nas periódicas (reuniões etc.), o que já vem no título/postagem. */
 function timeOf(t: PmTask): string | null {
@@ -59,6 +61,7 @@ const WIDE_LAYOUT_MIN_PX = 600;
 
 export function MyPmTasksWidget({ onOpenTask }: Props) {
   const { user } = useSession();
+  const onboardingSteps = useMyOnboardingSteps();
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
   const [wide, setWide] = useState(false);
   useEffect(() => {
@@ -358,8 +361,9 @@ export function MyPmTasksWidget({ onOpenTask }: Props) {
         </CardHeader>
         <CleaningTurnBanner />
         <ManualPostsReminder onOpenTask={onOpenTask} />
+        <OnboardingReminder />
         <CardContent className="px-5 pb-5">
-          <p className="text-sm text-muted-foreground">Nenhuma tarefa atribuída no momento.</p>
+          {onboardingSteps.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma tarefa atribuída no momento.</p>}
         </CardContent>
       </Card>
     );
@@ -385,6 +389,7 @@ export function MyPmTasksWidget({ onOpenTask }: Props) {
 
         <CleaningTurnBanner />
         <ManualPostsReminder onOpenTask={onOpenTask} />
+        <OnboardingReminder />
         {alteracoesTasks.length > 0 && (
           <Collapsible open={openAlteracoes} onOpenChange={setOpenAlteracoes} className="mx-3 mb-2 rounded-xl border border-[#f4c430]/35 bg-[#f4c430]/[0.06] pb-1">
             <CollapsibleTrigger asChild>

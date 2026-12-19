@@ -105,7 +105,6 @@ export function ClienteCentral({ clientId, onBack }: { clientId: string; onBack:
                     <span className="flex items-center gap-1.5 truncate">
                       <Instagram className="h-3.5 w-3.5 shrink-0" /> {username ? `@${username}` : "Instagram não conectado"}
                     </span>
-                    {client.plan_name && <span className="rounded-full bg-white/15 px-2.5 py-0.5 text-[11px] text-white/85">{client.plan_name}</span>}
                   </div>
                 </div>
               </div>
