@@ -41,6 +41,8 @@ import { ContentMonthPicker } from "./ContentMonthPicker";
 import { useDefaultFlowWithDates, getNextStages, getFixedAssignee, getFixedWatchers, resolveAssigneeStageKey, computeAlteracaoDueDate, findActualPreviousAssignee } from "./PmStageFlowConfig";
 import { PmSubtaskList } from "./PmSubtaskList";
 import { PmPlanningSubtasks } from "./PmPlanningSubtasks";
+import { MonthPlanGate } from "@/features/plano-mes/components/MonthPlanGate";
+import { planMonthOfTask } from "@/features/plano-mes/lib/month-plan";
 import { PmCommentsSection } from "./PmCommentsSection";
 import { PmAttachmentsSection } from "./PmAttachmentsSection";
 import { PmAssigneeSelector } from "./PmAssigneeSelector";
@@ -3214,22 +3216,32 @@ function TaskContentView({ task, parentTask, childTasks, childTasksLoading, atta
                   : (task.post_type === "video" ? "Alterações (Vídeo)" : "Alterações (Design)"))
                 : isPlanejamentoReview ? "Revisão (Planejamento)" : stageLabel(task.stage_current);
               return (
-                <PmPlanningSubtasks
-                  parentTask={task}
-                  childTasks={filteredChildren}
-                  membersMap={membersMap}
-                  members={members}
-                  onSelectSubtask={onSelectSubtask}
-                  activeSubtaskId={activeSubtaskId}
-                  sectionTitle={sectionTitle}
-                  onlyType={isSinglePostType ? (task.post_type as "video" | "design") : null}
-                  reviewMode={
-                    (task.stage_current === "revisao") ? "revisao" :
-                    (task.stage_current === "alteracoes") ? "alteracao" :
-                    null
-                  }
-                  readOnly={isCompletedSnapshot && !correctionMode}
-                />
+                <MonthPlanGate
+                  clientId={task.client_id}
+                  clientName={clientsMap[task.client_id]}
+                  // só o planejamento do mês passa pela trava (extras e outras etapas não)
+                  month={task.stage_current === "planejamento" && !task.is_extra_demand ? planMonthOfTask(task) : null}
+                >
+                  {(locked) => (
+                    <PmPlanningSubtasks
+                      parentTask={task}
+                      childTasks={filteredChildren}
+                      membersMap={membersMap}
+                      members={members}
+                      onSelectSubtask={onSelectSubtask}
+                      activeSubtaskId={activeSubtaskId}
+                      sectionTitle={sectionTitle}
+                      onlyType={isSinglePostType ? (task.post_type as "video" | "design") : null}
+                      reviewMode={
+                        (task.stage_current === "revisao") ? "revisao" :
+                        (task.stage_current === "alteracoes") ? "alteracao" :
+                        null
+                      }
+                      readOnly={isCompletedSnapshot && !correctionMode}
+                      addLocked={locked}
+                    />
+                  )}
+                </MonthPlanGate>
               );
             }
             return (
