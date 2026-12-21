@@ -562,7 +562,8 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
     setDragOverImageIndex(null);
   };
   const isStory = publication.content_type === "story";
-  const hasVideo = publication.content_type === "reel" && videos.length > 0;
+  const isFeedVideo = publication.content_type === "video_feed";
+  const hasVideo = (publication.content_type === "reel" || isFeedVideo) && videos.length > 0;
 
   const clientInitial = clientName?.charAt(0)?.toUpperCase() || "C";
   const dateFormatted = publication.publish_date
@@ -608,7 +609,7 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
           <div
             className={cn(
               "grid max-h-[80vh] grid-cols-1",
-              isStory || hasVideo ? "md:grid-cols-[min(38.25vh,420px)_1fr]" : "md:grid-cols-[420px_1fr]",
+              isStory || (hasVideo && !isFeedVideo) ? "md:grid-cols-[min(38.25vh,420px)_1fr]" : "md:grid-cols-[420px_1fr]",
             )}
           >
             {/* Left: Instagram-style visual simulation */}
@@ -682,15 +683,18 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
                       onError={() => setVideoErroUrl(videos[0].url)}
                       playsInline
                       className="mx-auto block rounded-xl bg-black object-contain"
-                      style={{ aspectRatio: "9 / 16", width: "min(100%, 38.25vh)" }}
+                      style={isFeedVideo
+                        // vídeo de feed: mostra no formato do próprio arquivo (horizontal), sem moldura vertical
+                        ? { aspectRatio: videoDims ? `${videoDims.w} / ${videoDims.h}` : "16 / 9", width: "100%", maxHeight: "60vh" }
+                        : { aspectRatio: "9 / 16", width: "min(100%, 38.25vh)" }}
                     />
                     {videoErroUrl === videos[0].url && (
-                      <div className="mx-auto mt-2 max-w-[38.25vh] space-y-1.5 rounded-md bg-amber-500/10 px-2 py-1.5 text-center text-[11px] text-amber-600 dark:text-amber-400">
+                      <div className={cn("mx-auto mt-2 space-y-1.5 rounded-md bg-amber-500/10 px-2 py-1.5 text-center text-[11px] text-amber-600 dark:text-amber-400", isFeedVideo ? "max-w-full" : "max-w-[38.25vh]")}>
                         <p>Este computador não conseguiu tocar o vídeo (vídeos de iPhone em formato HEVC não abrem em alguns computadores mais antigos). O vídeo está certo, é só a reprodução neste aparelho.</p>
                         <a href={videos[0].url} download className="inline-block underline underline-offset-2">Baixar o vídeo</a>
                       </div>
                     )}
-                    {videoDims && Math.abs(videoDims.w / videoDims.h - 9 / 16) > 0.02 && (
+                    {!isFeedVideo && videoDims && Math.abs(videoDims.w / videoDims.h - 9 / 16) > 0.02 && (
                       <div className="mx-auto mt-2 max-w-[38.25vh] space-y-1.5 rounded-md bg-amber-500/10 px-2 py-1.5 text-center text-[11px] text-amber-600 dark:text-amber-400">
                         <p>Vídeo em {videoDims.w}x{videoDims.h}: fora do padrão 1080x1920 (9:16) — sairia com tarjas no Instagram.</p>
                         <Button size="sm" variant="outline" className="h-7 text-[11px]" disabled={mediaUploadBusy} onClick={refitCurrentVideo}>

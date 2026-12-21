@@ -25,6 +25,8 @@ export function getInstagramFormat(contentType: PublicationContentType | null | 
   if (FEED_ASPECT_CONTENT_TYPES.includes(contentType)) return FEED_FORMAT;
   // "video" é um tipo legado — todo vídeo é Reels hoje
   if (contentType === "story" || contentType === "reel" || contentType === "video") return VERTICAL_FORMAT;
+  // vídeo horizontal só do feed: mantém o formato do arquivo (sem corte nem janela de ajuste)
+  if (contentType === "video_feed") return null;
   return null; // "outro": sem formato (e sem publicação automática)
 }
 
@@ -95,9 +97,13 @@ export const PUBLICATION_STATUS_LABELS: Record<PublicationStatus, string> = {
   alteracao_solicitada: "Alteração solicitada",
 };
 
+/** Tipos cujo conteúdo é um vídeo único: Reels e o vídeo horizontal do feed. */
+export const isVideoContent = (contentType: PublicationContentType | null | undefined) => contentType === "reel" || contentType === "video_feed";
+
 export const CONTENT_TYPE_LABELS: Record<PublicationContentType, string> = {
   carrossel: "Carrossel",
   reel: "Reels",
+  video_feed: "Vídeo feed",
   video: "Vídeo",
   story: "Stories",
   // tipo ainda não definido (sem etiqueta e sem mídia): o sistema preenche sozinho assim que houver vídeo, fotos ou etiqueta

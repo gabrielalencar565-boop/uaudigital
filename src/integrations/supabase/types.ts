@@ -4342,6 +4342,7 @@ export type Database = {
         | "outro"
         | "post"
         | "foto"
+        | "video_feed"
       publication_status:
         | "aguardando_aprovacao"
         | "alteracao_solicitada"
@@ -4584,6 +4585,7 @@ export const Constants = {
         "outro",
         "post",
         "foto",
+        "video_feed",
       ],
       publication_status: [
         "aguardando_aprovacao",

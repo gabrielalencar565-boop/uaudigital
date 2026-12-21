@@ -35,7 +35,7 @@ import { ProfileStudioDialog } from "./ProfileStudioDialog";
 import { profileMonthKey } from "../lib/profile-month";
 import { applyDraft, byFeedOrder, draftChanges, validDraft, type FeedDraft } from "../lib/feed-swap";
 import { manualPostState } from "../lib/manual-post";
-import { CALENDAR_STATUS_LABELS, CONTENT_TYPE_LABELS, PUBLICATION_STATUS_LABELS, type CalendarPublication, type CalendarStatus } from "../calendar-types";
+import { CALENDAR_STATUS_LABELS, CONTENT_TYPE_LABELS, PUBLICATION_STATUS_LABELS, isVideoContent, type CalendarPublication, type CalendarStatus } from "../calendar-types";
 import { PublicationCard, CONTENT_TYPE_ICON, publicationTypeColor, publicationTypeLabel } from "./PublicationCard";
 import { PublicationPreviewPanel } from "./PublicationPreviewPanel";
 import { QuickAddPublicationDialog } from "./QuickAddPublicationDialog";
@@ -1739,7 +1739,7 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
               return {
                 thumb: thumbnailFor(p.task_id),
                 pages: imagesFor(p).length,
-                isVideo: p.content_type === "reel" || (p.content_type === "carrossel" && buildCarouselPages(media).some((pg) => pg.videoUrl)),
+                isVideo: isVideoContent(p.content_type) || (p.content_type === "carrossel" && buildCarouselPages(media).some((pg) => pg.videoUrl)),
               };
             }}
             outsideCount={outsideFeed.length}
@@ -1777,7 +1777,7 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
                   const images = media.filter((m) => m.type?.startsWith("image/"));
                   const thumb = images[0] ? toGridThumbUrl(images[0].thumbUrl) : null;
                   const isCarousel = p.content_type === "carrossel" && images.length > 1;
-                  const isVideoish = p.content_type === "reel" || (p.content_type === "carrossel" && buildCarouselPages(media).some((pg) => pg.videoUrl));
+                  const isVideoish = isVideoContent(p.content_type) || (p.content_type === "carrossel" && buildCarouselPages(media).some((pg) => pg.videoUrl));
                   return (
                     // Instagram's feed post ratio (1080x1350 = 4:5), mirrors the public preview's Feed.
                     <button key={p.id} type="button" onClick={() => setSelectedId(p.id)} data-unscheduled-alert={alertModeFor(p) ? "" : undefined} className={cn("group relative aspect-[4/5] overflow-hidden rounded-lg bg-muted", alertClass(alertModeFor(p)))}>
@@ -1845,7 +1845,7 @@ export function CalendarioPublicacaoPanel({ onOpenTask, focusRequest, onFocusHan
               thumb: thumbnailFor(p.task_id),
               date: p.publish_date,
               isCarousel: p.content_type === "carrossel" && imagesFor(p).length > 1,
-              isVideo: p.content_type === "reel" || (p.content_type === "carrossel" && buildCarouselPages(media).some((pg) => pg.videoUrl)),
+              isVideo: isVideoContent(p.content_type) || (p.content_type === "carrossel" && buildCarouselPages(media).some((pg) => pg.videoUrl)),
             };
           })}
           toThumb={toGridThumbUrl}
