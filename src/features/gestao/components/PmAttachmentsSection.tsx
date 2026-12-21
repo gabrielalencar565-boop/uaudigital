@@ -21,6 +21,7 @@ import { addGlobalUpload, updateGlobalUpload, removeGlobalUpload } from "@/lib/u
 import { AvatarCropDialog } from "@/features/meu-painel/components/AvatarCropDialog";
 import { FEED_FORMAT, VERTICAL_FORMAT, type InstagramFormat } from "@/features/calendario/calendar-types";
 import { cropRect, type Framing } from "@/features/calendario/lib/video-crop";
+import { safeBackground } from "@/lib/video-layout";
 import { useVideoCropPrompt } from "@/features/calendario/components/use-video-crop-prompt";
 import { fastTranscodeVideo, readContainerDimensions } from "@/lib/fast-video-transcode";
 
@@ -290,8 +291,8 @@ export async function fitVideoToFormat(file: File, format: InstagramFormat, onPr
   // Browser's own hardware encoder first; ffmpeg.wasm below stays as the fallback
   const fast = await fastTranscodeVideo(
     file,
-    framing?.blur
-      ? { kind: "blur-fit", width: format.width, height: format.height }
+    framing?.fit
+      ? { kind: "fit", width: format.width, height: format.height, background: framing.fit.background }
       : { kind: "cover", width: format.width, height: format.height, ...(framing?.position ? { crop } : {}) },
     dims,
     onProgress,
@@ -316,7 +317,10 @@ export async function fitVideoToFormat(file: File, format: InstagramFormat, onPr
       await ffmpeg.writeFile(inputName, await fetchFile(file));
       const exitCode = await runFfmpeg(ffmpeg, [
         "-i", inputName,
-        ...(framing?.blur
+        ...(framing?.fit && safeBackground(framing.fit.background) !== "blur"
+          // vídeo inteiro no centro, sobre uma cor
+          ? ["-vf", `scale=${outW}:${outH}:force_original_aspect_ratio=decrease,pad=${outW}:${outH}:(ow-iw)/2:(oh-ih)/2:color=0x${safeBackground(framing.fit.background).slice(1)},setsar=1,format=yuv420p`]
+          : framing?.fit
           // vídeo inteiro no centro, sobre uma cópia dele encolhida e esticada de volta (desfoque barato, o ffmpeg.wasm é lento)
           ? ["-filter_complex", `[0:v]split=2[a][b];[a]scale=${outW}:${outH}:force_original_aspect_ratio=increase,crop=${outW}:${outH},scale=${Math.round(outW / 24)}:${Math.round(outH / 24)},scale=${outW}:${outH}:flags=bicubic[bg];[b]scale=${outW}:${outH}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p`]
           : ["-vf", `crop=${cropW}:${cropH}:${crop.left}:${crop.top},scale=${outW}:${outH}:flags=lanczos,setsar=1,format=yuv420p`]),

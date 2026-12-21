@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Slider } from "@/components/ui/slider";
+import { isHexColor, type FitBackground } from "@/lib/video-layout";
 import type { InstagramFormat } from "../calendar-types";
 import { CENTER, cropAxis, cropWindow, positionFromPointer, type CropPosition, type Framing, type VideoDims } from "../lib/video-crop";
 
@@ -14,6 +15,7 @@ export function VideoCropDialog({ file, dims, format, onConfirm, onCancel }: Pro
   const [position, setPosition] = useState<CropPosition>(CENTER);
   const [broken, setBroken] = useState(false);
   const [whole, setWhole] = useState(false);
+  const [background, setBackground] = useState<FitBackground>("blur");
   const frame = useRef<HTMLDivElement>(null);
   const url = useMemo(() => URL.createObjectURL(file), [file]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
@@ -41,7 +43,7 @@ export function VideoCropDialog({ file, dims, format, onConfirm, onCancel }: Pro
           <DialogTitle>Como o vídeo entra no vertical</DialogTitle>
           <DialogDescription>
             {format.label.split(" (")[0]} é vertical (9:16).{" "}
-            {whole ? "O vídeo aparece inteiro no meio, com um fundo desfocado em volta. Nada é cortado." : "Arraste a moldura para escolher o que fica no vídeo."}
+            {whole ? "O vídeo aparece inteiro no meio, sobre o fundo que você escolher. Nada é cortado." : "Arraste a moldura para escolher o que fica no vídeo."}
           </DialogDescription>
         </DialogHeader>
 
@@ -51,18 +53,33 @@ export function VideoCropDialog({ file, dims, format, onConfirm, onCancel }: Pro
         </div>
 
         {whole ? (
-          <div className="relative mx-auto overflow-hidden rounded-lg bg-black" style={{ height: "min(52vh, 520px)", aspectRatio: "9 / 16" }}>
+          <>
+          <div className="relative mx-auto overflow-hidden rounded-lg bg-black" style={{ height: "min(52vh, 440px)", aspectRatio: "9 / 16", ...(background !== "blur" ? { backgroundColor: background } : {}) }}>
             {broken ? (
               <div className="absolute inset-0 flex items-center justify-center bg-muted p-4 text-center text-xs text-muted-foreground">
                 Este computador não mostra a prévia deste vídeo. O ajuste vale mesmo assim.
               </div>
             ) : (
               <>
-                <video src={url} muted playsInline preload="metadata" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-70 blur-2xl" onLoadedMetadata={seek} />
+                {background === "blur" && <video src={url} muted playsInline preload="metadata" aria-hidden className="pointer-events-none absolute inset-0 h-full w-full scale-125 object-cover opacity-70 blur-2xl" onLoadedMetadata={seek} />}
                 <video src={url} muted playsInline preload="metadata" className="pointer-events-none absolute inset-0 h-full w-full object-contain" onLoadedMetadata={seek} onError={() => setBroken(true)} />
               </>
             )}
           </div>
+          <div className="flex flex-wrap items-center justify-center gap-2" role="group" aria-label="Fundo">
+            <span className="text-xs text-muted-foreground">Fundo</span>
+            <button type="button" className={mode(background === "blur")} aria-pressed={background === "blur"} onClick={() => setBackground("blur")}>Desfocado</button>
+            {[{ label: "Preto", value: "#000000" }, { label: "Branco", value: "#ffffff" }].map((c) => (
+              <button key={c.value} type="button" className={mode(background === c.value)} aria-pressed={background === c.value} onClick={() => setBackground(c.value)}>
+                <span className="mr-1.5 inline-block h-2.5 w-2.5 rounded-full border border-border align-middle" style={{ backgroundColor: c.value }} />{c.label}
+              </button>
+            ))}
+            <label className={`${mode(isHexColor(background) && background !== "#000000" && background !== "#ffffff")} cursor-pointer`}>
+              Outra cor
+              <input type="color" aria-label="Escolher outra cor de fundo" className="ml-1.5 h-4 w-5 cursor-pointer border-0 bg-transparent p-0 align-middle" value={isHexColor(background) ? background : "#7c3aed"} onChange={(e) => setBackground(e.target.value)} />
+            </label>
+          </div>
+          </>
         ) : (
           <>
             <div
@@ -102,7 +119,7 @@ export function VideoCropDialog({ file, dims, format, onConfirm, onCancel }: Pro
 
         <DialogFooter>
           <Button variant="ghost" onClick={onCancel}>Cancelar</Button>
-          <Button onClick={() => onConfirm(whole ? { blur: true } : { position })}>{whole ? "Usar o vídeo inteiro" : "Usar este corte"}</Button>
+          <Button onClick={() => onConfirm(whole ? { fit: { background } } : { position })}>{whole ? "Usar o vídeo inteiro" : "Usar este corte"}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
