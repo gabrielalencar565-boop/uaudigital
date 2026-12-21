@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
-import type { CalendarPublication } from "../calendar-types";
+import { isVideoContent, type CalendarPublication } from "../calendar-types";
 import { buildCarouselPages } from "../lib/carousel-pages";
 import { HIGHLIGHT_TITLE_LIMIT, MAX_HIGHLIGHTS, MAX_PINNED, NAME_LIMIT, moveItem, pinnedDay, startingProfile, togglePinned, type Highlight, type ProfileDraft, type ProfileRow } from "../lib/profile-month";
 import { uploadProfileImage, usePreviousFeedPublications, useProfileMonths, useSaveProfileMonth } from "../hooks/use-profile-month";
@@ -121,7 +121,7 @@ function StudioBody({ clientId, clientName, clientLogoUrl, username, month, cycl
         thumb: url ? toThumb(url) : null,
         date: p.publish_date,
         isCarousel: p.content_type === "carrossel" && images.length > 1,
-        isVideo: p.content_type === "reel" || (p.content_type === "carrossel" && buildCarouselPages(media).some((page) => page.videoUrl)),
+        isVideo: isVideoContent(p.content_type) || (p.content_type === "carrossel" && buildCarouselPages(media).some((page) => page.videoUrl)),
       };
     };
     return [...currentTiles, ...previous.map(toTile).filter((t): t is ProfileTile => !!t)];

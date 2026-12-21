@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { containRect, coverRect } from "./video-layout";
+import { containRect, coverRect, safeBackground } from "./video-layout";
 
 describe("vídeo horizontal dentro do quadro vertical", () => {
   it("inteiro: cabe na largura e sobra faixa em cima e embaixo", () => {
@@ -21,5 +21,15 @@ describe("vídeo horizontal dentro do quadro vertical", () => {
   it("vídeo já vertical preenche o quadro nos dois modos", () => {
     expect(containRect(1080, 1920, 1080, 1920)).toEqual({ x: 0, y: 0, width: 1080, height: 1920 });
     expect(coverRect(1080, 1920, 1080, 1920)).toEqual({ x: 0, y: 0, width: 1080, height: 1920 });
+  });
+});
+
+describe("fundo do vídeo inteiro", () => {
+  it("aceita desfocado ou cor #rrggbb; o resto vira preto", () => {
+    expect(safeBackground("blur")).toBe("blur");
+    expect(safeBackground("#FFAA00")).toBe("#ffaa00");
+    expect(safeBackground("red; drop")).toBe("#000000");
+    expect(safeBackground("#fff")).toBe("#000000");
+    expect(safeBackground(undefined)).toBe("#000000");
   });
 });

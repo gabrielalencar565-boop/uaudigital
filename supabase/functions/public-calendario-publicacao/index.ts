@@ -64,7 +64,7 @@ async function loadProfile(admin: any, calendar: { client_id: string; cycle_end:
         publishDate: p.publish_date,
         thumbUrl: thumb?.public_url ?? null,
         isCarousel: p.content_type === "carrossel" && images.length > 1,
-        isVideo: p.content_type === "reel",
+        isVideo: p.content_type === "reel" || p.content_type === "video_feed",
       });
     }
   }

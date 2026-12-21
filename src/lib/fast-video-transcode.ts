@@ -2,7 +2,7 @@
 // WebCodecs instead of ffmpeg.wasm, which runs single-threaded and takes minutes on a long clip. Every
 // caller keeps ffmpeg.wasm as the fallback — this returns null (never throws) whenever the browser can't
 // do the job, or the result doesn't look right, so a failure here never blocks an upload.
-import { containRect, coverRect } from "@/lib/video-layout";
+import { containRect, coverRect, safeBackground, type FitBackground } from "@/lib/video-layout";
 import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output } from "mediabunny";
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
@@ -10,8 +10,8 @@ const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 export type FastTranscodeTarget =
   // exact output size (Reels/Stories, no bars): center-cropped, or from `crop` (source pixels) when the user chose the framing
   | { kind: "cover"; width: number; height: number; crop?: { left: number; top: number; width: number; height: number } }
-  // exact output size, the whole video centered over a blurred copy of itself (nothing is cut)
-  | { kind: "blur-fit"; width: number; height: number }
+  // exact output size, the whole video centered over a blurred copy of itself or a solid color (nothing is cut)
+  | { kind: "fit"; width: number; height: number; background: FitBackground }
   // keep the shape, long edge at most `maxEdge`
   | { kind: "max-edge"; maxEdge: number };
 
@@ -45,8 +45,8 @@ export async function readContainerDimensions(file: Blob): Promise<{ width: numb
   }
 }
 
-/** Desenha cada quadro inteiro no centro de um fundo feito do próprio vídeo, esticado e desfocado. */
-function makeBlurFit(outW: number, outH: number) {
+/** Desenha cada quadro inteiro no centro de um fundo: o próprio vídeo esticado e desfocado, ou uma cor. */
+function makeFit(outW: number, outH: number, background: FitBackground) {
   const canvas = document.createElement("canvas");
   canvas.width = outW;
   canvas.height = outH;
@@ -57,12 +57,16 @@ function makeBlurFit(outW: number, outH: number) {
   small.height = Math.max(2, Math.round(outH / 24));
   const sctx = small.getContext("2d")!;
   return (sample: { displayWidth: number; displayHeight: number; draw: (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => void }) => {
-    const bg = coverRect(sample.displayWidth, sample.displayHeight, small.width, small.height);
-    sample.draw(sctx, bg.x, bg.y, bg.width, bg.height);
-    ctx.imageSmoothingEnabled = true;
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(small, 0, 0, outW, outH);
-    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    if (background === "blur") {
+      const bg = coverRect(sample.displayWidth, sample.displayHeight, small.width, small.height);
+      sample.draw(sctx, bg.x, bg.y, bg.width, bg.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(small, 0, 0, outW, outH);
+      ctx.fillStyle = "rgba(0,0,0,0.25)";
+    } else {
+      ctx.fillStyle = background;
+    }
     ctx.fillRect(0, 0, outW, outH);
     const fg = containRect(sample.displayWidth, sample.displayHeight, outW, outH);
     sample.draw(ctx, fg.x, fg.y, fg.width, fg.height);
@@ -85,7 +89,7 @@ export async function fastTranscodeVideo(
   try {
     let width: number;
     let height: number;
-    if (target.kind === "cover" || target.kind === "blur-fit") {
+    if (target.kind === "cover" || target.kind === "fit") {
       width = even(target.width);
       height = even(target.height);
     } else {
@@ -94,7 +98,7 @@ export async function fastTranscodeVideo(
       height = even(sourceDims.height * scale);
     }
 
-    const blurFit = target.kind === "blur-fit" ? makeBlurFit(width, height) : null;
+    const blurFit = target.kind === "fit" ? makeFit(width, height, safeBackground(target.background)) : null;
     const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
     const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
     const conversion = await Conversion.init({

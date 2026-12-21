@@ -98,7 +98,7 @@ export function InstagramHeldPostsDialog({ clientId, clientName }: { clientId: s
                 <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg bg-muted text-muted-foreground">
                   {p.cover_url && !isVideo(p.cover_url)
                     ? <img src={p.cover_url} alt="" className="h-full w-full object-cover" loading="lazy" />
-                    : isVideo(p.cover_url) || p.content_type === "reel" || p.content_type === "video" ? <Film className="h-5 w-5" /> : <ImageIcon className="h-5 w-5" />}
+                    : isVideo(p.cover_url) || p.content_type === "reel" || p.content_type === "video" || p.content_type === "video_feed" ? <Film className="h-5 w-5" /> : <ImageIcon className="h-5 w-5" />}
                 </div>
                 <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">

@@ -356,11 +356,13 @@ async function publishToInstagram(admin: ReturnType<typeof createClient>, public
       creationId = parent.id;
     } else {
       const isReel = publication.content_type === "reel";
+      // Vídeo horizontal só do feed: sobe como vídeo comum (media_type VIDEO), sem capa nem formato de Reels
+      const isFeedVideo = publication.content_type === "video_feed";
       // Prefer the actual video attachment over media[0] — a cover image uploaded to the
       // same task can share the "final" category and sort ahead of the video (same
       // order_index/created_at tie), which would otherwise send an image as video_url.
-      const item = (isReel ? media.find((m) => m.type?.startsWith("video/")) : undefined) ?? media[0];
-      const isVideo = isReel || (item.type?.startsWith("video/") ?? false);
+      const item = (isReel || isFeedVideo ? media.find((m) => m.type?.startsWith("video/")) : undefined) ?? media[0];
+      const isVideo = isReel || isFeedVideo || (item.type?.startsWith("video/") ?? false);
       // Reels support a custom cover image (cover_url takes priority over Meta's own
       // auto-picked frame) — the team's chosen "Capa do Reel" was being uploaded and shown
       // in-app but never actually sent to Meta, so posts always used Instagram's own
@@ -404,7 +406,12 @@ async function publishToInstagram(admin: ReturnType<typeof createClient>, public
 
     return { success: true, media_id: published.id, permalink };
   } catch (e) {
-    return markFailed(admin, publication.id, String((e as Error)?.message ?? e));
+    const reason = String((e as Error)?.message ?? e);
+    // o Instagram trata todo vídeo como Reels e pode recusar vídeo de feed pela API: diz o que fazer
+    const hint = publication.content_type === "video_feed"
+      ? " — Se o Instagram não aceitar vídeo de feed pela API, publique pelo app e use \"Marcar como publicado\"."
+      : "";
+    return markFailed(admin, publication.id, `${reason}${hint}`);
   } finally {
     if (tempPaths.length > 0) await admin.storage.from(FIT_BUCKET).remove(tempPaths).catch(() => {});
   }

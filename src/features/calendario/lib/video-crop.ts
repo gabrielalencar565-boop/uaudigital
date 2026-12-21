@@ -1,4 +1,5 @@
 import { readContainerDimensions, readDimensions } from "@/lib/fast-video-transcode";
+import type { FitBackground } from "@/lib/video-layout";
 
 export type VideoDims = { width: number; height: number };
 /** Onde a moldura fica dentro do espaço livre do vídeo: 0 = encostada no início, 1 = no fim, 0.5 = no centro. */
@@ -6,7 +7,7 @@ export type CropPosition = { x: number; y: number };
 export type CropRect = { left: number; top: number; width: number; height: number };
 
 /** Como o vídeo entra no quadro vertical: cortado (na posição escolhida) ou inteiro sobre um fundo desfocado. */
-export type Framing = { position?: CropPosition; blur?: boolean };
+export type Framing = { position?: CropPosition; fit?: { background: FitBackground } };
 
 export const CENTER: CropPosition = { x: 0.5, y: 0.5 };
 

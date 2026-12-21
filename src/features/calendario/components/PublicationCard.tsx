@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
-import { Video, Film, Images, Aperture, LayoutGrid, Smartphone, GripVertical, File, ChevronLeft, ChevronRight, Bookmark } from "lucide-react";
+import { Video, MonitorPlay, Film, Images, Aperture, LayoutGrid, Smartphone, GripVertical, File, ChevronLeft, ChevronRight, Bookmark } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { TAG_COLORS } from "@/features/gestao/pm-constants";
 import { CONTENT_TYPE_LABELS, type CalendarPublication } from "../calendar-types";
@@ -9,6 +9,7 @@ import { lateDays, lateLabel, manualPostState } from "../lib/manual-post";
 export const CONTENT_TYPE_ICON: Record<CalendarPublication["content_type"], typeof Film> = {
   carrossel: LayoutGrid,
   reel: Film,
+  video_feed: MonitorPlay,
   video: Video,
   story: Smartphone,
   outro: File,
@@ -25,6 +26,7 @@ export const CONTENT_TYPE_ICON: Record<CalendarPublication["content_type"], type
 const CONTENT_TYPE_COLOR_KEY: Record<CalendarPublication["content_type"], string> = {
   carrossel: "blue",
   reel: "yellow",
+  video_feed: "orange",
   video: "purple",
   story: "red",
   outro: "slate",
