@@ -35,7 +35,8 @@ export function VideoCropDialog({ file, dims, format, onConfirm, onCancel }: Pro
   const mode = (active: boolean) => `rounded-md px-3 py-1 text-xs font-medium transition ${active ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`;
   return (
     <Dialog open onOpenChange={(open) => !open && onCancel()}>
-      <DialogContent className="max-w-xl">
+      {/* acima da janela da tarefa (z-120), de onde o envio também pode começar */}
+      <DialogContent className="z-[200] max-w-xl" overlayClassName="z-[190]">
         <DialogHeader>
           <DialogTitle>Como o vídeo entra no vertical</DialogTitle>
           <DialogDescription>
