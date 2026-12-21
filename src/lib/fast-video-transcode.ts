@@ -2,17 +2,20 @@
 // WebCodecs instead of ffmpeg.wasm, which runs single-threaded and takes minutes on a long clip. Every
 // caller keeps ffmpeg.wasm as the fallback — this returns null (never throws) whenever the browser can't
 // do the job, or the result doesn't look right, so a failure here never blocks an upload.
+import { containRect, coverRect } from "@/lib/video-layout";
 import { ALL_FORMATS, BlobSource, BufferTarget, Conversion, Input, Mp4OutputFormat, Output } from "mediabunny";
 
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 export type FastTranscodeTarget =
-  // exact output size, center-cropped (Reels/Stories, no bars)
-  | { kind: "cover"; width: number; height: number }
+  // exact output size (Reels/Stories, no bars): center-cropped, or from `crop` (source pixels) when the user chose the framing
+  | { kind: "cover"; width: number; height: number; crop?: { left: number; top: number; width: number; height: number } }
+  // exact output size, the whole video centered over a blurred copy of itself (nothing is cut)
+  | { kind: "blur-fit"; width: number; height: number }
   // keep the shape, long edge at most `maxEdge`
   | { kind: "max-edge"; maxEdge: number };
 
-function readDimensions(file: Blob): Promise<{ width: number; height: number } | null> {
+export function readDimensions(file: Blob): Promise<{ width: number; height: number } | null> {
   return new Promise((resolve) => {
     const video = document.createElement("video");
     video.preload = "metadata";
@@ -42,6 +45,31 @@ export async function readContainerDimensions(file: Blob): Promise<{ width: numb
   }
 }
 
+/** Desenha cada quadro inteiro no centro de um fundo feito do próprio vídeo, esticado e desfocado. */
+function makeBlurFit(outW: number, outH: number) {
+  const canvas = document.createElement("canvas");
+  canvas.width = outW;
+  canvas.height = outH;
+  const ctx = canvas.getContext("2d")!;
+  // o desfoque é encolher o quadro e esticar de volta: funciona em qualquer navegador e custa quase nada
+  const small = document.createElement("canvas");
+  small.width = Math.max(2, Math.round(outW / 24));
+  small.height = Math.max(2, Math.round(outH / 24));
+  const sctx = small.getContext("2d")!;
+  return (sample: { displayWidth: number; displayHeight: number; draw: (c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) => void }) => {
+    const bg = coverRect(sample.displayWidth, sample.displayHeight, small.width, small.height);
+    sample.draw(sctx, bg.x, bg.y, bg.width, bg.height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(small, 0, 0, outW, outH);
+    ctx.fillStyle = "rgba(0,0,0,0.25)";
+    ctx.fillRect(0, 0, outW, outH);
+    const fg = containRect(sample.displayWidth, sample.displayHeight, outW, outH);
+    sample.draw(ctx, fg.x, fg.y, fg.width, fg.height);
+    return canvas;
+  };
+}
+
 export function canTryFastTranscode(): boolean {
   return typeof VideoEncoder !== "undefined" && typeof VideoDecoder !== "undefined";
 }
@@ -57,7 +85,7 @@ export async function fastTranscodeVideo(
   try {
     let width: number;
     let height: number;
-    if (target.kind === "cover") {
+    if (target.kind === "cover" || target.kind === "blur-fit") {
       width = even(target.width);
       height = even(target.height);
     } else {
@@ -66,6 +94,7 @@ export async function fastTranscodeVideo(
       height = even(sourceDims.height * scale);
     }
 
+    const blurFit = target.kind === "blur-fit" ? makeBlurFit(width, height) : null;
     const input = new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
     const output = new Output({ format: new Mp4OutputFormat({ fastStart: "in-memory" }), target: new BufferTarget() });
     const conversion = await Conversion.init({
@@ -73,9 +102,10 @@ export async function fastTranscodeVideo(
       output,
       showWarnings: false,
       video: {
-        width,
-        height,
-        fit: target.kind === "cover" ? "cover" : "fill",
+        ...(blurFit ? { process: blurFit, processedWidth: width, processedHeight: height } : { width, height }),
+        // a chosen crop already has the target shape, so it only needs scaling
+        ...(target.kind === "cover" && target.crop ? { crop: target.crop } : {}),
+        fit: target.kind === "cover" && !target.crop ? "cover" : "fill",
         codec: "avc",
         // ~5 Mbps at 1080x1920, scaled by size — in line with what the ffmpeg path (crf 24-26) produced
         bitrate: Math.round(Math.min(8_000_000, Math.max(1_500_000, width * height * 2.4))),

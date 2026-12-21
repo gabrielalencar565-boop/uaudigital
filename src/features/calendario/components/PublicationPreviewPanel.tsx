@@ -27,6 +27,8 @@ import { AvatarCropDialog } from "@/features/meu-painel/components/AvatarCropDia
 import { useCoverCandidates, useRemoveCalendarPublication, useRestorePublications, useReorderCarouselImages, useUpdateCalendarPublication, useSetPublicationDate } from "../hooks/use-calendar-data";
 import { useUploadPmAttachment, useUploadPmAttachmentResumable } from "@/features/gestao/hooks/use-pm-data";
 import { downscaleVideoWithFallback, fitVideoToFormat, renderVideoPoster } from "@/features/gestao/components/PmAttachmentsSection";
+import { useVideoCropPrompt } from "./use-video-crop-prompt";
+import type { Framing } from "../lib/video-crop";
 import { useInstagramConnections, usePublishToInstagram } from "../hooks/use-instagram";
 import { useAutoFitFeedImages } from "../hooks/use-auto-fit-feed-images";
 import { PmImageViewer } from "@/features/gestao/components/PmImageViewer";
@@ -114,6 +116,7 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
   const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
   // real pixel size of the attached video, to warn when it isn't 9:16
   const [videoDims, setVideoDims] = useState<{ w: number; h: number } | null>(null);
+  const { chooseCrop, cropDialog } = useVideoCropPrompt();
   // vídeo que este navegador não consegue tocar (ex.: iPhone em HEVC em computador antigo): em vez de tela preta, avisa e deixa baixar
   const [videoErroUrl, setVideoErroUrl] = useState<string | null>(null);
   // foto fora do 4:5 (entrou por importação, por exemplo) é recortada sozinha: o Instagram deixaria faixas pretas
@@ -271,11 +274,18 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
     // Anything not sniffed as image is treated as a video attempt — covers both a
     // properly-typed video and files whose type the browser couldn't sniff (some .mov
     // exports report an empty file.type).
+    // Reels/Stories: vídeo horizontal precisa de corte, e quem escolhe é a pessoa
+    let framing: Framing | undefined;
+    if (instagramFormat?.aspect === VERTICAL_FORMAT.aspect) {
+      const choice = await chooseCrop(file, instagramFormat);
+      if (choice.cancelled) return;
+      framing = choice.framing;
+    }
     setVideoUpload({ phase: "compressing", pct: 0 });
     try {
       // Reels/Stories: re-frame to 1080x1920 (no bars). Anything else keeps the usual downscale.
       const compressed = instagramFormat?.aspect === VERTICAL_FORMAT.aspect
-        ? await fitVideoToFormat(file, instagramFormat, (pct) => setVideoUpload({ phase: "compressing", pct }))
+        ? await fitVideoToFormat(file, instagramFormat, (pct) => setVideoUpload({ phase: "compressing", pct }), framing)
         : await downscaleVideoWithFallback(file, (pct) => setVideoUpload({ phase: "compressing", pct }));
       setVideoUpload({ phase: "uploading", pct: 0 });
       await uploadVideoResumable.mutateAsync({
@@ -311,7 +321,9 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
       if (!res.ok) throw new Error("Não consegui baixar o vídeo atual para ajustá-lo.");
       const blob = await res.blob();
       const source = new File([blob], `reels-${Date.now()}.mp4`, { type: blob.type || "video/mp4" });
-      const fitted = await fitVideoToFormat(source, instagramFormat, (pct) => setVideoUpload({ phase: "compressing", pct }));
+      const choice = await chooseCrop(source, instagramFormat);
+      if (choice.cancelled) return;
+      const fitted = await fitVideoToFormat(source, instagramFormat, (pct) => setVideoUpload({ phase: "compressing", pct }), choice.framing);
       setVideoUpload({ phase: "uploading", pct: 0 });
       await uploadVideoResumable.mutateAsync({
         task_id: publication.task_id,
@@ -572,6 +584,7 @@ export function PublicationPreviewPanel({ publication, media, clientId, clientNa
 
   return (
     <>
+      {cropDialog}
       <Dialog open onOpenChange={(v) => !v && onClose()}>
         <DialogContent hideClose className="w-full max-w-5xl overflow-hidden border-black/10 bg-white/80 p-0 shadow-2xl backdrop-blur-2xl dark:border-white/10 dark:bg-white/[0.07] sm:rounded-2xl">
           <DialogTitle className="sr-only">Publicação de {clientName}</DialogTitle>
