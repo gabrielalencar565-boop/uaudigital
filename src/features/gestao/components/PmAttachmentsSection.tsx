@@ -20,6 +20,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { addGlobalUpload, updateGlobalUpload, removeGlobalUpload } from "@/lib/upload-tray-store";
 import { AvatarCropDialog } from "@/features/meu-painel/components/AvatarCropDialog";
 import { FEED_FORMAT, VERTICAL_FORMAT, type InstagramFormat } from "@/features/calendario/calendar-types";
+import { cropRect, type Framing } from "@/features/calendario/lib/video-crop";
+import { useVideoCropPrompt } from "@/features/calendario/components/use-video-crop-prompt";
 import { fastTranscodeVideo, readContainerDimensions } from "@/lib/fast-video-transcode";
 
 import { copyToLinkedTasks, deleteSameFileRows, storagePathStillUsed, type AttachmentRowLike } from "../lib/attachment-sync";
@@ -262,11 +264,11 @@ export async function downscaleVideoWithFallback(file: File, onProgress?: (pct: 
 const FIT_FALLBACK_WIDTHS = [1080, 720];
 
 /** Re-frames a video to a vertical Instagram format (Stories/Reels, 1080x1920) with NO letterbox bars: the largest
- * 9:16 region is cropped from the center of each frame and scaled to exactly the target size (1080x1920). A video that
- * is already 9:16 and no bigger than the target is returned untouched. Runs client-side in ffmpeg.wasm like downscaleVideo; throws if
- * the browser can't read or re-encode the file — callers must NOT fall back to the original, since that is exactly
- * what would be published with bars. */
-export async function fitVideoToFormat(file: File, format: InstagramFormat, onProgress?: (pct: number) => void): Promise<File> {
+ * 9:16 region is cropped from each frame (the center, or where `position` puts it) and scaled to exactly the target
+ * size (1080x1920). A video that is already 9:16 and no bigger than the target is returned untouched. Runs
+ * client-side in ffmpeg.wasm like downscaleVideo; throws if the browser can't read or re-encode the file — callers
+ * must NOT fall back to the original, since that is exactly what would be published with bars. */
+export async function fitVideoToFormat(file: File, format: InstagramFormat, onProgress?: (pct: number) => void, framing?: Framing): Promise<File> {
   const playableDims = await probeVideoDimensions(file);
   // o navegador não abre o vídeo (ex.: HEVC de iPhone): lê o tamanho no arquivo e converte para H.264 mesmo assim
   const dims = playableDims ?? (await readContainerDimensions(file));
@@ -279,14 +281,21 @@ export async function fitVideoToFormat(file: File, format: InstagramFormat, onPr
     return file;
   }
 
-  // largest centered region with the target aspect ratio (even dimensions, as H.264 needs)
+  // largest region with the target aspect ratio (even dimensions, as H.264 needs): centered unless the user chose
+  const crop = cropRect(dims, format.aspect, framing?.position);
+  const cropW = crop.width;
+  const cropH = crop.height;
   const even = (n: number) => Math.max(2, Math.floor(n / 2) * 2);
-  const wider = dims.width / dims.height > format.aspect;
-  const cropH = wider ? even(dims.height) : even(dims.width / format.aspect);
-  const cropW = wider ? even(dims.height * format.aspect) : even(dims.width);
 
   // Browser's own hardware encoder first; ffmpeg.wasm below stays as the fallback
-  const fast = await fastTranscodeVideo(file, { kind: "cover", width: format.width, height: format.height }, dims, onProgress);
+  const fast = await fastTranscodeVideo(
+    file,
+    framing?.blur
+      ? { kind: "blur-fit", width: format.width, height: format.height }
+      : { kind: "cover", width: format.width, height: format.height, ...(framing?.position ? { crop } : {}) },
+    dims,
+    onProgress,
+  );
   if (fast) return fast;
 
   const { fetchFile } = await import("@ffmpeg/util");
@@ -307,7 +316,10 @@ export async function fitVideoToFormat(file: File, format: InstagramFormat, onPr
       await ffmpeg.writeFile(inputName, await fetchFile(file));
       const exitCode = await runFfmpeg(ffmpeg, [
         "-i", inputName,
-        "-vf", `crop=${cropW}:${cropH},scale=${outW}:${outH}:flags=lanczos,setsar=1,format=yuv420p`,
+        ...(framing?.blur
+          // vídeo inteiro no centro, sobre uma cópia dele encolhida e esticada de volta (desfoque barato, o ffmpeg.wasm é lento)
+          ? ["-filter_complex", `[0:v]split=2[a][b];[a]scale=${outW}:${outH}:force_original_aspect_ratio=increase,crop=${outW}:${outH},scale=${Math.round(outW / 24)}:${Math.round(outH / 24)},scale=${outW}:${outH}:flags=bicubic[bg];[b]scale=${outW}:${outH}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p`]
+          : ["-vf", `crop=${cropW}:${cropH}:${crop.left}:${crop.top},scale=${outW}:${outH}:flags=lanczos,setsar=1,format=yuv420p`]),
         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
         "-x264-params", "rc-lookahead=0:ref=1",
         "-c:a", "aac", "-b:a", "128k",
@@ -494,6 +506,7 @@ function AttachmentThumbnail({ url, name, isKnownImage, isPdf, isVideo, posterUr
 }
 
 export function PmAttachmentsSection({ taskId, taskTitle, attachments, membersMap, onSetCover, currentCoverUrl, cropFormat }: Props) {
+  const { chooseCrop, cropDialog } = useVideoCropPrompt();
   const upload = useUploadPmAttachment();
   const uploadResumable = useUploadPmAttachmentResumable();
   const queryClient = useQueryClient();
@@ -548,6 +561,13 @@ export function PmAttachmentsSection({ taskId, taskTitle, attachments, membersMa
       ? await requestFeedCrop(rawFile)
       : rawFile;
     const isVideo = file.type.startsWith("video/");
+    // Reels/Stories: vídeo horizontal precisa de corte, e quem escolhe é a pessoa
+    let framing: Framing | undefined;
+    if (isVideo && cropFormat?.aspect === VERTICAL_FORMAT.aspect && category === "final") {
+      const choice = await chooseCrop(file, cropFormat);
+      if (choice.cancelled) return false;
+      framing = choice.framing;
+    }
     const uploadEntry: UploadingFile = { name: file.name, size: file.size, progress: 0, category, taskId };
     setUploadingFiles(prev => [...prev, uploadEntry]);
 
@@ -588,7 +608,7 @@ export function PmAttachmentsSection({ taskId, taskTitle, attachments, membersMa
         // Reels/Stories: the final video must be exactly the Instagram vertical format — no bars. A failure here
         // aborts the upload (caught below) instead of sending the original, which would be published with bars.
         applyProgress(0, "compressing");
-        fileToUpload = await fitVideoToFormat(file, cropFormat, (pct) => applyProgress(pct, "compressing"));
+        fileToUpload = await fitVideoToFormat(file, cropFormat, (pct) => applyProgress(pct, "compressing"), framing);
         applyProgress(0, "uploading");
       } else if (isVideo) {
         try {
@@ -665,7 +685,7 @@ export function PmAttachmentsSection({ taskId, taskTitle, attachments, membersMa
       toast.error(err?.message ?? "Erro ao enviar arquivo");
     }
     return uploaded;
-  }, [taskId, taskTitle, upload, uploadResumable, cropFormat, requestFeedCrop]);
+  }, [taskId, taskTitle, upload, uploadResumable, cropFormat, requestFeedCrop, chooseCrop]);
 
   // Attaching a file whose name matches one already here is ambiguous — could be an
   // updated version meant to replace it, or a genuinely different file that happens to
@@ -1084,6 +1104,8 @@ export function PmAttachmentsSection({ taskId, taskTitle, attachments, membersMa
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {cropDialog}
 
       <AvatarCropDialog
         open={!!cropRequest}
