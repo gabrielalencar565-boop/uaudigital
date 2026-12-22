@@ -10,7 +10,7 @@ vi.mock("./StepAssignee", () => ({ StepAssignee: () => null }));
 vi.mock("./StepDeadline", () => ({ StepDeadline: () => null }));
 vi.mock("./SignContract", () => ({ SignContract: () => null }));
 vi.mock("./ContractAttachment", () => ({
-  ClientContracts: ({ clientId }: { clientId: string }) => <span>contratos de {clientId}</span>,
+  ClientFiles: ({ clientId, kind }: { clientId: string; kind: string }) => <span>{kind} de {clientId}</span>,
   AttachedContract: ({ file }: { file: { name: string } }) => <span>{file.name}</span>,
 }));
 vi.mock("@/components/ui/date-picker", () => ({ DatePicker: () => null }));
@@ -22,12 +22,12 @@ vi.mock("../hooks/use-onboarding", () => {
 const row = (position: number, title: string, action: StepRow["action"]): StepRow =>
   ({ id: title, position, title, who: "", due_on: "2026-12-22", action, done_at: null, assignee_id: null });
 
-const show = (clientId: string | null, rows = [row(1, "Briefing", "briefing"), row(2, "Acessos", "acessos")], canRegister = true) => {
+const show = (clientId: string | null, rows = [row(1, "Briefing", "briefing"), row(2, "Acessos", "acessos")], canRegister = true, canContracts = canRegister) => {
   const onOpen = vi.fn();
   const onRegister = vi.fn();
   const onContract = vi.fn();
   const onboarding: Onboarding = { id: "o", name: "Loja", startedOn: "2026-12-19", clientId, contract: null, attached: null, trail: buildTrail(rows, {}, "2026-12-19", "2026-12-19") };
-  render(<OnboardingTrail onboarding={onboarding} canRegister={canRegister} onOpen={onOpen} onRegister={onRegister} onContract={onContract} />);
+  render(<OnboardingTrail onboarding={onboarding} canRegister={canRegister} canContracts={canContracts} onOpen={onOpen} onRegister={onRegister} onContract={onContract} />);
   return { onOpen, onRegister, onContract };
 };
 
@@ -50,6 +50,18 @@ describe("botão da etapa", () => {
   });
 });
 
+describe("etapa do briefing", () => {
+  it("mostra o briefing dos Documentos na etapa, também para quem não vê contratos", () => {
+    show("c1", [row(1, "Briefing", "briefing")], false, false);
+    expect(screen.getByText("briefing de c1")).toBeTruthy();
+  });
+
+  it("sem o cliente cadastrado não há o que mostrar", () => {
+    show(null, [row(1, "Briefing", "briefing")]);
+    expect(screen.queryByText(/briefing de/)).toBeNull();
+  });
+});
+
 describe("etapa do contrato", () => {
   const contract = [row(1, "Contrato", "contrato")];
 
@@ -61,14 +73,22 @@ describe("etapa do contrato", () => {
     expect(onRegister).not.toHaveBeenCalled();
   });
 
-  it("quem não é administrador não vê o contrato", () => {
-    show("c1", contract, false);
-    expect(screen.queryByRole("button", { name: "Criar contrato" })).toBeNull();
+  it("cargo liberado vê o contrato mesmo sem ser administrador", () => {
+    show("c1", contract, false, true);
+    expect(screen.getByRole("button", { name: "Criar contrato" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Anexar contrato" })).toBeTruthy();
   });
 
   it("com o cliente cadastrado, o contrato dos Documentos continua na etapa", () => {
     show("c1", contract);
-    expect(screen.getByText("contratos de c1")).toBeTruthy();
+    expect(screen.getByText("contrato de c1")).toBeTruthy();
+  });
+
+  it("sem a permissão, a equipe vê a etapa mas não o contrato nem a assinatura", () => {
+    show("c1", contract, false, false);
+    expect(screen.getByText("Contrato")).toBeTruthy();
+    expect(screen.getByText(/aguardando assinatura/)).toBeTruthy();
+    expect(screen.queryByText("contrato de c1")).toBeNull();
+    expect(screen.queryByRole("button", { name: /contrato/i })).toBeNull();
   });
 });

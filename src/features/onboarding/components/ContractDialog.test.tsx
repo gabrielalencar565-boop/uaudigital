@@ -13,7 +13,7 @@ vi.mock("@/components/ui/date-picker", () => ({ DatePicker: () => null }));
 vi.mock("./ContractAttachment", () => ({
   AttachButton: () => <button type="button">Anexar arquivo</button>,
   AttachedContract: ({ file }: { file: { name: string } }) => <p>{file.name}</p>,
-  ClientContracts: () => <p>contratos do cliente</p>,
+  ClientFiles: () => <p>contratos do cliente</p>,
 }));
 let fileText = "";
 vi.mock("../lib/pdf-text", () => ({ pdfText: async () => fileText }));
