@@ -8,6 +8,8 @@ const save = vi.fn();
 const download = vi.fn();
 const remove = vi.fn();
 const plan = { planName: "Básico", postsMin: 12, postsMax: 16, recordings: 1, months: 6, dueDay: 5, tiers: [{ installments: 3, value: 1500 }, { installments: 3, value: 1797 }] };
+vi.mock("./SignatureBox", () => ({ SignatureBox: () => null }));
+vi.mock("@/features/clientes/hooks/use-client-data", () => ({ useClientDocuments: () => ({ data: [] }) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/ui/date-picker", () => ({ DatePicker: () => null }));
 vi.mock("./ContractAttachment", () => ({

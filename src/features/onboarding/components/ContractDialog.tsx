@@ -17,6 +17,8 @@ import { readContract, readCount, readMissing } from "../lib/contract-read";
 import { pdfText } from "../lib/pdf-text";
 import { downloadContract } from "../hooks/contract-storage";
 import { AttachButton, AttachedContract, ClientFiles } from "./ContractAttachment";
+import { SignatureBox } from "./SignatureBox";
+import { useClientDocuments } from "@/features/clientes/hooks/use-client-data";
 
 type TextKey = "company" | "cnpj" | "address" | "cep" | "city" | "uf" | "repName" | "repCpf" | "repAddress" | "email" | "phone" | "planName";
 type NumberKey = "postsMin" | "postsMax" | "recordings" | "months" | "dueDay";
@@ -123,6 +125,20 @@ function ContractForm({ onboarding, agency, onClose }: { onboarding: Onboarding;
     onClose();
   };
 
+  // para assinar vale o PDF feito por fora; sem ele, o gerado com os campos
+  const documents = useClientDocuments(onboarding.clientId ?? "");
+  const outside = onboarding.clientId
+    ? documents.data?.find((doc) => doc.kind === "contrato" && doc.storage_path && /\.pdf$/i.test(doc.file_name ?? ""))
+    : null;
+  const toSign = outside ? { path: outside.storage_path!, name: outside.file_name! }
+    : !onboarding.clientId && onboarding.attached && /\.pdf$/i.test(onboarding.attached.name) ? onboarding.attached
+    : null;
+  const signFile = async () => {
+    if (toSign) return new File([await downloadContract(toSign.path)], toSign.name, { type: "application/pdf" });
+    await save.mutateAsync({ onboardingId: onboarding.id, data });
+    return contractFile(data, agency);
+  };
+
   const summary = !problems.length
     ? `Total ${money(contractTotal(data.tiers))} · 1º vencimento ${brDate(dueDates(data)[0])} · vai até ${brDate(contractEnd(data.startDate, data.months))}`
     : null;
@@ -140,6 +156,9 @@ function ContractForm({ onboarding, agency, onClose }: { onboarding: Onboarding;
         </div>
         {(onboarding.clientId || !onboarding.attached) && <AttachButton onboardingId={onboarding.id} clientId={onboarding.clientId} onAttached={attached} />}
       </div>
+
+      <SignatureBox onboardingId={onboarding.id} clientId={onboarding.clientId} signerName={data.repName} phone={data.phone} getFile={signFile}
+        fileLabel={toSign ? `o arquivo ${toSign.name}` : problems.length ? null : "o PDF gerado com os campos abaixo"} />
 
       <Block title="Empresa do cliente">
         {text("company", "Razão social", "sm:col-span-4")}
