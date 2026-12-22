@@ -12,8 +12,8 @@ function stamp(ctx: CanvasRenderingContext2D, width: number, height: number, lab
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineWidth = Math.max(1, size * 0.03);
-  ctx.strokeStyle = "rgba(0,0,0,0.14)";
-  ctx.fillStyle = "rgba(255,255,255,0.32)";
+  ctx.strokeStyle = "rgba(0,0,0,0.11)";
+  ctx.fillStyle = "rgba(255,255,255,0.25)";
   for (const [x, y] of marks) {
     ctx.save();
     ctx.translate(width * x, height * y);
