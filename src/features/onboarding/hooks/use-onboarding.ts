@@ -30,7 +30,7 @@ export function useOnboardings() {
       const [onboardings, steps, contracts] = await Promise.all([
         sb.from("onboardings").select("id, name, started_on, client_id").order("started_on"),
         sb.from("onboarding_steps").select("id, onboarding_id, position, title, who, due_on, action, done_at, assignee_id"),
-        // só administradores enxergam; para os outros vem vazio
+        // só quem pode ver contratos enxerga; para os outros vem vazio
         sb.from("onboarding_contracts").select("onboarding_id, data"),
       ]);
       if (onboardings.error) throw onboardings.error;

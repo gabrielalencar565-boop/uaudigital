@@ -198,6 +198,8 @@ function DocRow({ doc, onEdit, onDelete }: { doc: ClientDocument; onEdit: () => 
 
 export function ClienteDocumentos({ clientId }: { clientId: string }) {
   const canSeeLogins = usePermission("action_client_credentials");
+  // o banco também barra: sem a permissão, os contratos nem chegam
+  const canSeeContracts = usePermission("action_view_contracts");
   const driveFolderQ = useClientDriveFolder(clientId);
   const driveFolderId = driveFolderQ.data ?? null;
   const docsQ = useClientDocuments(clientId);
@@ -222,7 +224,7 @@ export function ClienteDocumentos({ clientId }: { clientId: string }) {
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {canSeeLogins && <ClienteAcessos clientId={clientId} />}
-        {BLOCKS.map((b) => {
+        {BLOCKS.filter((b) => canSeeContracts || b.kind !== "contrato").map((b) => {
           const items = docs.filter((d) => d.kind === b.kind);
           const open = adding === b.kind;
           const isExpanded = expanded.has(b.kind);

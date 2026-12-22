@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { useSetAssignee, useSetStartDate, useSetStepDone, type Onboarding } from "../hooks/use-onboarding";
 import { ACTIONS, addDays, dayOf, type TrailStep } from "../lib/onboarding";
-import { AttachedContract, ClientContracts } from "./ContractAttachment";
+import { AttachedContract, ClientFiles } from "./ContractAttachment";
 import { SignContract } from "./SignContract";
 import { StepAssignee } from "./StepAssignee";
 import { StepDeadline } from "./StepDeadline";
@@ -17,8 +17,8 @@ const doneText = (step: TrailStep) =>
   step.auto ? "Feito · encontrado no Fluxo" : `${step.action === "contrato" ? "Assinado" : "Feito"} em ${shortDay(dayOf(step.done_at!))}`;
 
 /** As etapas do cliente que está chegando, na ordem, com quem faz e até quando. */
-export function OnboardingTrail({ onboarding, canRegister, onRegister, onContract, onOpen }: {
-  onboarding: Onboarding; canRegister: boolean; onRegister: () => void; onContract: () => void; onOpen: (path: string) => void;
+export function OnboardingTrail({ onboarding, canRegister, canContracts, onRegister, onContract, onOpen }: {
+  onboarding: Onboarding; canRegister: boolean; canContracts: boolean; onRegister: () => void; onContract: () => void; onOpen: (path: string) => void;
 }) {
   const setDone = useSetStepDone();
   const setAssignee = useSetAssignee();
@@ -79,25 +79,27 @@ export function OnboardingTrail({ onboarding, canRegister, onRegister, onContrac
                   )}
                   {!step.done && action?.query && step.action !== "contrato" && !clientId && " · cadastre no Fluxo para abrir"}
                   {!step.done && register && !canRegister && " · um administrador cadastra"}
+                  {!step.done && step.action === "contrato" && !canContracts && " · aguardando assinatura"}
                 </p>
-                {step.action === "contrato" && onboarding.attached && <AttachedContract onboardingId={onboarding.id} file={onboarding.attached} />}
+                {step.action === "contrato" && canContracts && onboarding.attached && <AttachedContract onboardingId={onboarding.id} file={onboarding.attached} />}
                 {/* depois do cadastro o arquivo mora nos Documentos, mas continua aparecendo aqui */}
-                {step.action === "contrato" && clientId && <ClientContracts clientId={clientId} />}
+                {step.action === "contrato" && canContracts && clientId && <ClientFiles clientId={clientId} kind="contrato" />}
+                {step.action === "briefing" && clientId && <ClientFiles clientId={clientId} kind="briefing" />}
               </div>
               <StepAssignee value={step.assignee_id} label={`Responsável por ${step.title}`} onChange={(assigneeId) => setAssignee.mutate({ stepId: step.id, assigneeId })} />
               <div className="flex justify-end gap-1.5 sm:min-w-[260px]">
                 {register && clientId && <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => onOpen(`/clientes/${clientId}`)}>Abrir cliente</Button>}
                 {register && !step.done && canRegister && <Button size="sm" className="h-8 text-xs" onClick={onRegister}>Cadastrar cliente</Button>}
                 {!step.done && step.action === "acessos" && clientId && <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => goTo("secao=documentos")}>Senhas</Button>}
-                {step.action === "contrato" && canRegister && (
+                {step.action === "contrato" && canContracts && (
                   <Button variant={!step.done && !hasContract ? "default" : "ghost"} size="sm" className="h-8 text-xs" onClick={onContract}>{hasContract ? "Ver contrato" : "Criar contrato"}</Button>
                 )}
-                {!step.done && action?.query && (step.action !== "contrato" || clientId) && (
+                {!step.done && action?.query && (step.action !== "contrato" || (canContracts && clientId)) && (
                   <Button variant={step.action === "contrato" ? "ghost" : step.current ? "default" : "outline"} size="sm" className="h-8 text-xs" onClick={() => goTo(action.query!)}>{action.button}</Button>
                 )}
-                {!step.done && step.action === "contrato" && <SignContract stepId={step.id} primary={step.current && !(canRegister && !hasContract)} />}
+                {!step.done && step.action === "contrato" && canContracts && <SignContract stepId={step.id} primary={step.current && hasContract} />}
                 {!step.done && !action?.auto && step.action !== "contrato" && <Button variant={step.current && !action ? "default" : "outline"} size="sm" className="h-8 text-xs" disabled={setDone.isPending} onClick={() => setDone.mutate({ stepId: step.id, done: true })}>Marcar como feito</Button>}
-                {step.done && !step.auto && <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground" disabled={setDone.isPending} onClick={() => setDone.mutate({ stepId: step.id, done: false })}>Desfazer</Button>}
+                {step.done && !step.auto && (step.action !== "contrato" || canContracts) && <Button variant="ghost" size="sm" className="h-8 text-xs text-muted-foreground" disabled={setDone.isPending} onClick={() => setDone.mutate({ stepId: step.id, done: false })}>Desfazer</Button>}
               </div>
             </li>
           );

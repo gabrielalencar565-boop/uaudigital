@@ -7,6 +7,7 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { useRole } from "@/hooks/use-role";
+import { usePermission } from "@/hooks/use-permission";
 import { useSession } from "@/hooks/use-session";
 import { useCancelOnboarding, useOnboardings } from "../hooks/use-onboarding";
 import { ContractDialog } from "./ContractDialog";
@@ -22,6 +23,7 @@ export function OnboardingPanel() {
   const navigate = useNavigate();
   const { user } = useSession();
   const { isAdmin } = useRole(user?.id);
+  const canContracts = usePermission("action_view_contracts");
   const { onboardings, isLoading, error } = useOnboardings();
   const cancel = useCancelOnboarding();
   const [dialog, setDialog] = useState<"novo" | "etapas" | "cadastro" | "contrato" | null>(null);
@@ -63,7 +65,7 @@ export function OnboardingPanel() {
           </ul>
 
           <div className="min-w-0 space-y-2">
-            <OnboardingTrail onboarding={selected} canRegister={isAdmin} onRegister={() => setDialog("cadastro")} onContract={() => setDialog("contrato")} onOpen={(path) => navigate(path)} />
+            <OnboardingTrail onboarding={selected} canRegister={isAdmin} canContracts={canContracts} onRegister={() => setDialog("cadastro")} onContract={() => setDialog("contrato")} onOpen={(path) => navigate(path)} />
             {isAdmin && (
               <AlertDialog>
                 <AlertDialogTrigger asChild><Button variant="ghost" size="sm" className="text-muted-foreground">Cancelar este onboarding</Button></AlertDialogTrigger>

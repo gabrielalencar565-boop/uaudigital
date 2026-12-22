@@ -16,7 +16,7 @@ import { contractFile, downloadFile } from "../lib/contract-file";
 import { readContract, readCount, readMissing } from "../lib/contract-read";
 import { pdfText } from "../lib/pdf-text";
 import { downloadContract } from "../hooks/contract-storage";
-import { AttachButton, AttachedContract, ClientContracts } from "./ContractAttachment";
+import { AttachButton, AttachedContract, ClientFiles } from "./ContractAttachment";
 
 type TextKey = "company" | "cnpj" | "address" | "cep" | "city" | "uf" | "repName" | "repCpf" | "repAddress" | "email" | "phone" | "planName";
 type NumberKey = "postsMin" | "postsMax" | "recordings" | "months" | "dueDay";
@@ -132,7 +132,7 @@ function ContractForm({ onboarding, agency, onClose }: { onboarding: Onboarding;
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-border/60 p-3">
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium">Já fez o contrato por fora?</p>
-          {onboarding.clientId ? <ClientContracts clientId={onboarding.clientId} onRead={fromPath} emptyText="O arquivo vai para os Documentos do cliente." />
+          {onboarding.clientId ? <ClientFiles clientId={onboarding.clientId} kind="contrato" onRead={fromPath} emptyText="O arquivo vai para os Documentos do cliente." />
             : onboarding.attached ? <AttachedContract onboardingId={onboarding.id} file={onboarding.attached} onRead={() => fromPath(onboarding.attached!.path)} />
             : <p className="text-xs text-muted-foreground">Anexe o PDF que eu preencho os campos com o que está nele.</p>}
           {reading && <p className="mt-1 text-xs text-violet-400">Lendo o contrato…</p>}

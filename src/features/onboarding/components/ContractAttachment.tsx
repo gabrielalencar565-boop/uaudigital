@@ -68,16 +68,16 @@ export function AttachedContract({ onboardingId, file, onRead }: { onboardingId:
   );
 }
 
-/** Contratos que já estão nos Documentos do cliente. */
-export function ClientContracts({ clientId, onRead, emptyText }: { clientId: string; onRead?: (path: string) => void; emptyText?: string }) {
+/** Arquivos (ou links) de um tipo que já estão nos Documentos do cliente: contratos ou briefing. */
+export function ClientFiles({ clientId, kind, onRead, emptyText }: { clientId: string; kind: "contrato" | "briefing"; onRead?: (path: string) => void; emptyText?: string }) {
   const qc = useQueryClient();
   const documents = useClientDocuments(clientId);
   const remove = useDeleteClientDocument(clientId);
-  const contracts = (documents.data ?? []).filter((d) => d.kind === "contrato");
-  if (!contracts.length) return emptyText ? <p className="text-xs text-muted-foreground">{emptyText}</p> : null;
+  const files = (documents.data ?? []).filter((d) => d.kind === kind);
+  if (!files.length) return emptyText ? <p className="text-xs text-muted-foreground">{emptyText}</p> : null;
   return (
     <ul className="mt-1 space-y-1">
-      {contracts.map((doc) => (
+      {files.map((doc) => (
         <li key={doc.id} className="flex flex-wrap items-center gap-2 text-xs">
           <Paperclip className="h-3.5 w-3.5 text-muted-foreground" />
           <button type="button" className="max-w-[220px] truncate underline underline-offset-2" onClick={() => void openClientDocument(doc)}>
