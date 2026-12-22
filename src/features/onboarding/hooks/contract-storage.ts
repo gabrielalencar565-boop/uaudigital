@@ -4,6 +4,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import type { ContractData } from "../lib/contract";
+import { callSignature } from "./use-signature";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const sb = supabase as any;
@@ -84,6 +85,8 @@ export async function moveContractToClient(onboardingId: string, clientId: strin
 /** Cancelar o onboarding leva junto o PDF que ainda não foi para nenhum cliente. */
 export async function deleteOnboarding(onboardingId: string) {
   const current = await readRow(onboardingId).catch(() => null);
+  // um envio em aberto na Autentique também sai; sem a assinatura configurada, não há o que apagar
+  await callSignature({ action: "cancel", onboardingId }).catch(() => null);
   const { error } = await sb.from("onboardings").delete().eq("id", onboardingId);
   if (error) return { error };
   if (current?.attached) await discard(current.attached.path);
