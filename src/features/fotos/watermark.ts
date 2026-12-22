@@ -1,18 +1,27 @@
-// Gera, no navegador, as cópias que vão para a galeria: reduzidas e, se `label` vier, com a marca d'água grande
-// no centro, gravada na própria imagem (salvar ou tirar print leva só a versão carimbada).
+// Gera, no navegador, as cópias que vão para a galeria: reduzidas e, se `label` vier, com a marca d'água repetida
+// três vezes e semitransparente, gravada na própria imagem (salvar ou tirar print leva só a versão carimbada).
+// Centros em fração da foto. A deitada tem posições próprias (em diagonal) para os textos não se sobreporem.
+const PORTRAIT = { textWidth: 0.6, marks: [[0.36, 0.2], [0.62, 0.5], [0.38, 0.8]] };
+const LANDSCAPE = { textWidth: 0.42, marks: [[0.24, 0.27], [0.5, 0.5], [0.76, 0.73]] };
+
 function stamp(ctx: CanvasRenderingContext2D, width: number, height: number, label: string) {
-  ctx.translate(width / 2, height / 2);
-  ctx.rotate(-Math.PI / 6);
+  const { textWidth, marks } = width > height ? LANDSCAPE : PORTRAIT;
   ctx.font = "700 100px Arial, sans-serif";
-  const size = (100 * width * 0.95) / ctx.measureText(label).width;
+  const size = (100 * width * textWidth) / ctx.measureText(label).width;
   ctx.font = `700 ${size}px Arial, sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.lineWidth = Math.max(1, size * 0.03);
-  ctx.strokeStyle = "rgba(0,0,0,0.25)";
-  ctx.strokeText(label, 0, 0);
-  ctx.fillStyle = "rgba(255,255,255,0.5)";
-  ctx.fillText(label, 0, 0);
+  ctx.strokeStyle = "rgba(0,0,0,0.14)";
+  ctx.fillStyle = "rgba(255,255,255,0.32)";
+  for (const [x, y] of marks) {
+    ctx.save();
+    ctx.translate(width * x, height * y);
+    ctx.rotate(-Math.PI / 6);
+    ctx.strokeText(label, 0, 0);
+    ctx.fillText(label, 0, 0);
+    ctx.restore();
+  }
 }
 
 function render(bitmap: ImageBitmap, maxSide: number, label: string | null): Promise<Blob> {
