@@ -2,12 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { format, getDay } from "date-fns";
 import { Check } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
+import { useViewedUser } from "@/features/meu-painel/view-as";
 import { cn } from "@/lib/utils";
 import { useCleaningCategories, useCleaningCompletions, useCleaningSchedules, useToggleCleaningCompletion } from "@/features/cleaning/hooks/use-cleaning";
 
 /** Seu turno de limpeza de hoje: uma linha fina no topo de "Minhas tarefas", com o check. Some quando não é a sua vez. */
 export function CleaningTurnBanner() {
   const { user } = useSession();
+  const { userId: viewedId, viewing } = useViewedUser();
   const today = new Date();
   const todayKey = format(today, "yyyy-MM-dd");
   const schedulesQ = useCleaningSchedules();
@@ -23,9 +25,9 @@ export function CleaningTurnBanner() {
   const nowHm = format(now, "HH:mm");
 
   const mine = useMemo(
-    () => (schedulesQ.data ?? []).filter((s) => s.day_of_week === getDay(today) && s.user_id === user?.id).sort((a, b) => (a.due_time ?? "").localeCompare(b.due_time ?? "")),
+    () => (schedulesQ.data ?? []).filter((s) => s.day_of_week === getDay(today) && s.user_id === viewedId).sort((a, b) => (a.due_time ?? "").localeCompare(b.due_time ?? "")),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [schedulesQ.data, user?.id, todayKey],
+    [schedulesQ.data, viewedId, todayKey],
   );
   const catById = useMemo(() => new Map((categoriesQ.data ?? []).map((c) => [c.id, c])), [categoriesQ.data]);
   const doneIds = useMemo(() => new Set((completionsQ.data ?? []).map((c) => c.schedule_id)), [completionsQ.data]);
@@ -43,10 +45,10 @@ export function CleaningTurnBanner() {
           <button
             key={s.id}
             type="button"
-            disabled={toggle.isPending}
+            disabled={toggle.isPending || !!viewing}
             aria-pressed={done}
             title={done ? "Desmarcar limpeza" : "Marcar limpeza como feita"}
-            onClick={() => user && toggle.mutate({ scheduleId: s.id, date: todayKey, userId: user.id, isCompleted: done })}
+            onClick={() => user && !viewing && toggle.mutate({ scheduleId: s.id, date: todayKey, userId: user.id, isCompleted: done })}
             className={cn(
               "group flex w-full items-center gap-2 rounded-full border py-1.5 pl-4 pr-2 text-left transition-colors",
               done && "border-emerald-500/30 bg-emerald-500/10",

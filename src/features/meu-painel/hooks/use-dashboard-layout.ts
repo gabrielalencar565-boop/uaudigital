@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-session";
+import { useViewedUser } from "@/features/meu-painel/view-as";
 import { useMyProfile } from "@/hooks/use-my-profile";
 
 const sb = supabase as any;
@@ -79,16 +80,16 @@ function sanitizeLayout(raw: StoredLayout | null | undefined): {
 }
 
 export function useMyDashboardLayout() {
-  const { user } = useSession();
+  const { userId, viewing } = useViewedUser();
 
   const query = useQuery({
-    queryKey: ["my_dashboard_layout", user?.id],
-    enabled: !!user?.id,
+    queryKey: ["my_dashboard_layout", userId],
+    enabled: !!userId,
     queryFn: async () => {
       const { data, error } = await sb
         .from("profiles")
         .select("dashboard_layout")
-        .eq("user_id", user!.id)
+        .eq("user_id", userId!)
         .maybeSingle();
       if (error) throw error;
       return sanitizeLayout(data?.dashboard_layout ?? null);
@@ -96,7 +97,7 @@ export function useMyDashboardLayout() {
   });
 
   const profile = useMyProfile().data;
-  const myCargos = new Set([...(profile?.role_titles ?? []), profile?.role_title ?? ""].filter(Boolean).flatMap((t) => String(t).split(",")).map(normCargo));
+  const myCargos = new Set((viewing ? viewing.cargos : [...(profile?.role_titles ?? []), profile?.role_title ?? ""]).filter(Boolean).flatMap((t) => String(t).split(",")).map(normCargo));
 
   const order = query.data?.order ?? DEFAULT_BLOCK_ORDER;
   const shown = query.data?.shown ?? new Set<DashboardBlockKey>();

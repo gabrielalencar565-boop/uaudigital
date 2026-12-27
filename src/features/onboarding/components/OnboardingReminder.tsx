@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 import { Check, Rocket } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { useViewedUser } from "@/features/meu-painel/view-as";
 import { useMyOnboardingSteps, useSetStepDone } from "../hooks/use-onboarding";
 import { ACTIONS } from "../lib/onboarding";
 
@@ -10,6 +11,7 @@ export function OnboardingReminder() {
   const navigate = useNavigate();
   const steps = useMyOnboardingSteps();
   const setDone = useSetStepDone();
+  const { viewing } = useViewedUser();
   if (steps.length === 0) return null;
 
   return (
@@ -26,7 +28,7 @@ export function OnboardingReminder() {
             </span>
           </button>
           {step.action !== "contrato" && !(step.action && ACTIONS[step.action].auto) && (
-            <button type="button" aria-label={`Marcar ${step.title} como feito`} disabled={setDone.isPending} onClick={() => setDone.mutate({ stepId: step.id, done: true })}
+            <button type="button" aria-label={`Marcar ${step.title} como feito`} disabled={setDone.isPending || !!viewing} onClick={() => setDone.mutate({ stepId: step.id, done: true })}
               className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border/60 text-muted-foreground transition hover:border-emerald-500 hover:text-emerald-500">
               <Check className="h-3.5 w-3.5" />
             </button>

@@ -5,6 +5,9 @@ import { cn } from "@/lib/utils";
 import { optimizeAvatarUrl, withAvatarCacheBuster } from "@/lib/avatar-url";
 import { getAvatarCacheStatus, getCachedAvatarSrc, preloadAvatar, subscribeToAvatar } from "@/lib/avatar-preloader";
 
+// borda roxa em toda foto redonda (igual à do topo); vem depois do className para nenhuma tela trocar a cor
+const PHOTO_RING = "ring-2 ring-[var(--brand-color-hex,#6236c4)]";
+
 type AvatarStatus = "idle" | "loading" | "loaded" | "error";
 
 const AvatarStatusContext = React.createContext<AvatarStatus>("idle");
@@ -19,7 +22,7 @@ const Avatar = React.forwardRef<
     <AvatarStatusContext.Provider value={status}>
       <AvatarPrimitive.Root
         ref={ref}
-        className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", className)}
+        className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full ring-offset-1 ring-offset-background", className, PHOTO_RING)}
         {...props}
         data-avatar-status={status}
       />
@@ -44,7 +47,7 @@ const AvatarWrapper = React.forwardRef<
       <AvatarStatusContext.Provider value={status}>
         <AvatarPrimitive.Root
           ref={ref}
-          className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full", className)}
+          className={cn("relative flex h-10 w-10 shrink-0 overflow-hidden rounded-full ring-offset-1 ring-offset-background", className, PHOTO_RING)}
           {...props}
         />
       </AvatarStatusContext.Provider>

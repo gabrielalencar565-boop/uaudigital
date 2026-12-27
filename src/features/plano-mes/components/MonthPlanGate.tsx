@@ -7,9 +7,10 @@ import { useRole } from "@/hooks/use-role";
 import { cn } from "@/lib/utils";
 import { useSession } from "@/hooks/use-session";
 import { useMonthPlan, useSaveMonthPlan } from "../hooks/use-month-plan";
-import { METRICS, PLAN_RULE_START, isFilled, isLocked, metricLabel, planTitle } from "../lib/month-plan";
+import { METRICS, OBJECTIVES, PLAN_RULE_START, isFilled, isLocked, metricLabel, planTitle } from "../lib/month-plan";
 import { MonthGoals } from "./MonthGoals";
 import { MonthPlanDialog } from "./MonthPlanDialog";
+import { OBJECTIVE_ICONS } from "./objective-icons";
 
 const int = (n: number) => n.toLocaleString("pt-BR");
 
@@ -38,6 +39,9 @@ export function MonthPlanGate({ clientId, clientName, month, always, side, child
   const known = query.isSuccess;
   const locked = known && isLocked(month, plan);
   const filled = isFilled(plan);
+  const objectiveType = OBJECTIVES.find((o) => o.key === plan?.objective_type);
+  const ObjectiveIcon = objectiveType ? OBJECTIVE_ICONS[objectiveType.key] : Target;
+  const total = plan?.deliveries?.reduce((sum, d) => sum + d.quantity, 0) ?? 0;
 
   const release = () =>
     save.mutate({ client_id: clientId, month, released_at: new Date().toISOString() }, {
@@ -94,21 +98,33 @@ export function MonthPlanGate({ clientId, clientName, month, always, side, child
               <Pencil className="h-3.5 w-3.5" />
             </Button>
           </div>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Objetivo</p>
-            <p className="break-words text-sm">{plan.objective}</p>
+          <div className="rounded-xl bg-violet-500/15 p-3">
+            {objectiveType && (
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold text-violet-600 dark:text-violet-300">
+                <ObjectiveIcon className="h-3.5 w-3.5" /> {objectiveType.label}
+              </p>
+            )}
+            <p className="mt-1 break-words text-sm font-semibold leading-snug">{plan.objective}</p>
           </div>
-          <div>
-            <p className="text-[11px] text-muted-foreground">Entregas</p>
-            {plan.deliveries.map((d, i) => (
-              <p key={i} className="break-words text-sm"><span className="font-semibold tabular-nums">{d.quantity}</span> {d.label}</p>
-            ))}
+          <div className="rounded-xl bg-muted/40 p-3">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="text-sm font-semibold">Entregas</p>
+              <p className="text-[11px] text-muted-foreground">{total} no total</p>
+            </div>
+            <ul className="mt-2 space-y-2">
+              {plan.deliveries.map((d, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <span className="flex h-6 min-w-6 shrink-0 items-center justify-center rounded-md bg-violet-500/15 px-1 text-xs font-bold tabular-nums text-violet-600 dark:text-violet-300">{d.quantity}</span>
+                  <span className="min-w-0 break-words pt-0.5 text-xs leading-snug">{d.label}</span>
+                </li>
+              ))}
+            </ul>
           </div>
           <MonthGoals clientId={clientId} month={month} targets={plan.targets ?? {}} />
           {plan.kpi_client && (
-            <div>
-              <p className="text-[11px] text-muted-foreground">Cliente informa</p>
-              <p className="break-words text-xs">{plan.kpi_client}</p>
+            <div className="rounded-xl bg-muted/40 p-3">
+              <p className="text-[11px] font-semibold text-muted-foreground">Cliente informa</p>
+              <p className="mt-0.5 break-words text-xs">{plan.kpi_client}</p>
             </div>
           )}
         </div>

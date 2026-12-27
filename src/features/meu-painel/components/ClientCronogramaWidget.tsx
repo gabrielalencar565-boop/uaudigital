@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { compareNames } from "@/lib/sort";
-import { useSession } from "@/hooks/use-session";
+import { useViewedUser } from "@/features/meu-painel/view-as";
 import { useMagicNumberConfig } from "@/features/data/queries";
 import { getFixedAssignee, useDefaultFlowWithDates } from "@/features/gestao/components/PmStageFlowConfig";
 import { anchorForDate, cycleEnd, cycleStart } from "@/features/calendario/components/CalendarioPublicacaoPanel";
@@ -39,7 +39,7 @@ function timeAgo(ts: string) {
 // What the clients answered on their Cronograma in the chosen month (cycle): change requests one by one, approvals folded into
 // one row per client, plus how many publications are still waiting for an answer. Click a row to open it in the Cronograma.
 export function ClientCronogramaWidget() {
-  const { user } = useSession();
+  const { userId: viewedId } = useViewedUser();
   const { dayFor } = useMagicNumberConfig();
   const { stageAssignees } = useDefaultFlowWithDates();
   const [cursor, setCursor] = useState(() => anchorForDate(new Date(), dayFor));
@@ -86,10 +86,10 @@ export function ClientCronogramaWidget() {
   const myClientIds = useMemo(() => {
     const ids = new Set<string>();
     for (const clientId of clientsQ.data?.keys() ?? []) {
-      if (getFixedAssignee(stageAssignees, "planejamento", clientId) === user?.id) ids.add(clientId);
+      if (getFixedAssignee(stageAssignees, "planejamento", clientId) === viewedId) ids.add(clientId);
     }
     return ids;
-  }, [clientsQ.data, stageAssignees, user?.id]);
+  }, [clientsQ.data, stageAssignees, viewedId]);
   // someone with no clients of their own sees everyone's instead of an empty card
   const effectiveScope = scope === "mine" && myClientIds.size === 0 ? "all" : scope;
 
