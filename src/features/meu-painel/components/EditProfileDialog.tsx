@@ -3,7 +3,7 @@ import type { Control } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { Camera, Crop, ImagePlus, KeyRound, Save, UserRound, X } from "lucide-react";
 import { AvatarCropDialog } from "./AvatarCropDialog";
 
@@ -19,6 +19,8 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-session";
+import { usePainelPhoto } from "@/features/meu-painel/hooks/use-painel-photo";
+import { PainelPhotoSection } from "./PainelPhotoSection";
 import { toast } from "sonner";
 
 const profileSchema = z.object({
@@ -48,26 +50,22 @@ function BirthDateSelects({ control }: { control: Control<ProfileValues> }) {
   const [localDay, setLocalDay] = useState("");
   const [localMonth, setLocalMonth] = useState("");
   const [localYear, setLocalYear] = useState("");
-  const [initialized, setInitialized] = useState(false);
+
+  // a data salva chega depois que a janela abre: preenche os campos quando ela chegar
+  const saved = useWatch({ control, name: "birth_date" });
+  useEffect(() => {
+    const [y, m, d] = (saved ?? "").split("-");
+    if (!y || !m || !d) return;
+    setLocalYear(y);
+    setLocalMonth(String(Number(m)));
+    setLocalDay(String(Number(d)));
+  }, [saved]);
 
   return (
     <Controller
       control={control}
       name="birth_date"
       render={({ field }) => {
-        // Sync from form value on first render
-        if (!initialized && field.value) {
-          const parts = field.value.split("-");
-          if (parts.length === 3) {
-            setLocalYear(parts[0]);
-            setLocalMonth(String(Number(parts[1])));
-            setLocalDay(String(Number(parts[2])));
-          }
-          setInitialized(true);
-        } else if (!initialized) {
-          setInitialized(true);
-        }
-
         const syncToForm = (d: string, m: string, y: string) => {
           if (d && m && y) {
             field.onChange(`${y}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`);
@@ -144,12 +142,10 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [bannerPopoverOpen, setBannerPopoverOpen] = useState(false);
-  const [bannerBlob, setBannerBlob] = useState<Blob | null>(null);
-  const [bannerPreview, setBannerPreview] = useState<string | null>(null);
-  const [bannerUrl, setBannerUrl] = useState<string | null>(null);
-  const [bannerCropSrc, setBannerCropSrc] = useState<string | null>(null);
-  const bannerFileInputRef = useRef<HTMLInputElement>(null);
+  // foto nova: a mesma vira a do perfil e a do painel
+  const pickedFile = useRef<File | null>(null);
+  const lastFile = useRef<File | null>(null);
+  const panel = usePainelPhoto(user?.id);
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [changingPassword, setChangingPassword] = useState(false);
@@ -182,13 +178,21 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
     defaultValues: { full_name: "", role_titles: [], birth_date: "" },
   });
 
+  // fechou sem salvar: a prévia do painel volta ao que está gravado
+  useEffect(() => {
+    if (open) return;
+    panel.discard();
+    lastFile.current = null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
   // Load current profile when dialog opens
   useEffect(() => {
     if (!open || !user) return;
     let cancelled = false;
     supabase
       .from("profiles")
-      .select("full_name, role_titles, avatar_url, banner_photo_url")
+      .select("full_name, role_titles, avatar_url")
       .eq("user_id", user.id)
       .maybeSingle()
       .then(({ data }) => {
@@ -207,7 +211,6 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
                 birth_date: (tmData as any)?.birth_date ?? "",
               });
               setAvatarUrl(data.avatar_url ?? null);
-              setBannerUrl(data.banner_photo_url ?? null);
             }
           });
       });
@@ -220,55 +223,33 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
     if (!file) return;
     if (!file.type.startsWith("image/")) return;
     const url = URL.createObjectURL(file);
+    pickedFile.current = file;
     setCropSrc(url);
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, []);
 
-  const handleCropConfirm = useCallback((blob: Blob) => {
-    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+  const handleCropConfirm = useCallback(async (blob: Blob) => {
+    const file = pickedFile.current;
+    pickedFile.current = null;
     if (cropSrc) URL.revokeObjectURL(cropSrc);
-    const url = URL.createObjectURL(blob);
-    setAvatarPreview(url);
-    setAvatarBlob(blob);
     setCropSrc(null);
-  }, [avatarPreview, cropSrc]);
+    const round = await panel.makeRound(blob);
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    setAvatarPreview(URL.createObjectURL(round));
+    setAvatarBlob(round);
+    if (file) {
+      lastFile.current = file;
+      await panel.pick(file, round);
+    }
+  }, [avatarPreview, cropSrc, panel]);
 
   const handleCropCancel = useCallback(() => {
     if (cropSrc) URL.revokeObjectURL(cropSrc);
+    pickedFile.current = null;
     setCropSrc(null);
   }, [cropSrc]);
 
-  const handleBannerFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (bannerFileInputRef.current) bannerFileInputRef.current.value = "";
-    if (!file) return;
-    if (!file.type.startsWith("image/")) return;
-    const url = URL.createObjectURL(file);
-    setBannerCropSrc(url);
-  }, []);
-
-  const handleBannerCropConfirm = useCallback((blob: Blob) => {
-    if (bannerPreview) URL.revokeObjectURL(bannerPreview);
-    if (bannerCropSrc) URL.revokeObjectURL(bannerCropSrc);
-    const url = URL.createObjectURL(blob);
-    setBannerPreview(url);
-    setBannerBlob(blob);
-    setBannerCropSrc(null);
-  }, [bannerPreview, bannerCropSrc]);
-
-  const handleBannerCropCancel = useCallback(() => {
-    if (bannerCropSrc) URL.revokeObjectURL(bannerCropSrc);
-    setBannerCropSrc(null);
-  }, [bannerCropSrc]);
-
-  const handleRemoveBanner = useCallback(() => {
-    if (bannerPreview) URL.revokeObjectURL(bannerPreview);
-    setBannerPreview(null);
-    setBannerBlob(null);
-    setBannerUrl(null);
-  }, [bannerPreview]);
-
-  const displayName = useMemo(() => form.watch("full_name") || "?", [form]);
+  const displayName = form.watch("full_name") || "?";
 
   const onSave = async (v: ProfileValues) => {
     if (!user) return;
@@ -288,23 +269,9 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
         nextAvatarUrl = pub.data.publicUrl ?? null;
       }
 
-      let nextBannerUrl = bannerUrl;
-      if (bannerBlob) {
-        if (bannerBlob.size > 5 * 1024 * 1024) throw new Error("Imagem muito grande (máx 5MB)");
-
-        const bannerPath = `${user.id}/banner-${crypto.randomUUID()}.webp`;
-        const bannerUp = await supabase.storage.from("avatars").upload(bannerPath, bannerBlob, {
-          upsert: true,
-          contentType: "image/webp",
-        });
-        if (bannerUp.error) throw bannerUp.error;
-        const bannerPub = supabase.storage.from("avatars").getPublicUrl(bannerPath);
-        nextBannerUrl = bannerPub.data.publicUrl ?? null;
-      }
-
       const prof = await supabase
         .from("profiles")
-        .update({ full_name: v.full_name, role_titles: v.role_titles, avatar_url: nextAvatarUrl, banner_photo_url: nextBannerUrl })
+        .update({ full_name: v.full_name, role_titles: v.role_titles, avatar_url: nextAvatarUrl })
         .eq("user_id", user.id);
       if (prof.error) throw prof.error;
 
@@ -316,7 +283,6 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
             display_name: v.full_name,
             role_titles: v.role_titles,
             avatar_url: nextAvatarUrl,
-            banner_photo_url: nextBannerUrl,
             is_active: true,
             birth_date: v.birth_date || null,
           } as any,
@@ -324,12 +290,13 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
         );
       if (tm.error) throw tm.error;
 
+      if (panel.dirty) await panel.saveWithProfile();
+
       setAvatarUrl(nextAvatarUrl);
       setAvatarBlob(null);
-      setBannerUrl(nextBannerUrl);
-      setBannerBlob(null);
       // Invalidar todos os caches que consomem dados de avatar
       queryClient.invalidateQueries({ queryKey: ["my_profile"] });
+      queryClient.invalidateQueries({ queryKey: ["painel_foto"] });
       queryClient.invalidateQueries({ queryKey: ["team_members"] });
       queryClient.invalidateQueries({ queryKey: ["profiles"] });
       toast.success("Perfil atualizado!");
@@ -344,7 +311,7 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <UserRound className="h-5 w-5" /> Editar perfil
@@ -352,7 +319,7 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
         </DialogHeader>
         <form onSubmit={form.handleSubmit(onSave)} className="space-y-4">
           <div className="space-y-2">
-            <Label>Foto</Label>
+            <Label>Foto redonda (fundo claro)</Label>
             <div className="flex items-center gap-4">
               <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
                 <PopoverTrigger asChild>
@@ -381,80 +348,18 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
                     <button
                       type="button"
                       className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent transition-colors"
-                      onClick={() => { setPopoverOpen(false); setCropSrc(avatarPreview ?? avatarUrl!); }}
+                      onClick={() => { setPopoverOpen(false); setCropSrc(lastFile.current ? URL.createObjectURL(lastFile.current) : (avatarPreview ?? avatarUrl!)); }}
                     >
-                      <Crop className="h-4 w-4" /> Ajustar foto
+                      <Crop className="h-4 w-4" /> Ajustar foto do perfil
                     </button>
                   )}
                 </PopoverContent>
               </Popover>
               <div className="flex-1">
                 <p className="text-sm text-muted-foreground">Clique na foto para opções</p>
-                <p className="text-xs text-muted-foreground">PNG/JPG/WebP • até 5MB</p>
+                <p className="text-xs text-muted-foreground">A mesma foto vai para o Meu Painel. O fundo é trocado sozinho.</p>
               </div>
               <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleFileSelect} />
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label>Foto para o Meu Painel (opcional)</Label>
-            <div className="flex items-center gap-4">
-              <Popover open={bannerPopoverOpen} onOpenChange={setBannerPopoverOpen}>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    className="relative group h-16 w-16 shrink-0 overflow-hidden rounded-lg border border-border/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    style={{
-                      backgroundImage: "linear-gradient(45deg, hsl(var(--muted)) 25%, transparent 25%), linear-gradient(-45deg, hsl(var(--muted)) 25%, transparent 25%), linear-gradient(45deg, transparent 75%, hsl(var(--muted)) 75%), linear-gradient(-45deg, transparent 75%, hsl(var(--muted)) 75%)",
-                      backgroundSize: "10px 10px",
-                      backgroundPosition: "0 0, 0 5px, 5px -5px, -5px 0px",
-                    }}
-                  >
-                    {(bannerPreview || bannerUrl) ? (
-                      <img src={bannerPreview ?? bannerUrl ?? undefined} alt="Foto do painel" className="h-full w-full object-cover object-top" />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center">
-                        <ImagePlus className="h-5 w-5 text-muted-foreground/40" />
-                      </div>
-                    )}
-                    <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
-                      <Camera className="h-5 w-5 text-white" />
-                    </div>
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent className="w-44 p-1" align="start">
-                  <button
-                    type="button"
-                    className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent transition-colors"
-                    onClick={() => { setBannerPopoverOpen(false); bannerFileInputRef.current?.click(); }}
-                  >
-                    <ImagePlus className="h-4 w-4" /> {(bannerPreview || bannerUrl) ? "Trocar foto" : "Selecionar foto"}
-                  </button>
-                  {(bannerPreview || bannerUrl) && (
-                    <button
-                      type="button"
-                      className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm hover:bg-accent transition-colors"
-                      onClick={() => { setBannerPopoverOpen(false); setBannerCropSrc(bannerPreview ?? bannerUrl!); }}
-                    >
-                      <Crop className="h-4 w-4" /> Ajustar foto
-                    </button>
-                  )}
-                </PopoverContent>
-              </Popover>
-              <div className="flex-1">
-                <p className="text-sm text-muted-foreground">Aparece na sua saudação do Meu Painel</p>
-                <p className="text-xs text-muted-foreground">Qualquer foto, com zoom e posição pra você ajustar • até 5MB</p>
-                {(bannerPreview || bannerUrl) && (
-                  <button
-                    type="button"
-                    className="mt-1.5 flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-destructive"
-                    onClick={handleRemoveBanner}
-                  >
-                    <X className="h-3 w-3" /> Remover
-                  </button>
-                )}
-              </div>
-              <input ref={bannerFileInputRef} type="file" accept="image/*" className="hidden" onChange={handleBannerFileSelect} />
             </div>
           </div>
 
@@ -462,20 +367,11 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
             open={!!cropSrc}
             imageSrc={cropSrc ?? ""}
             onConfirm={handleCropConfirm}
+            title="Foto redonda"
             onCancel={handleCropCancel}
           />
 
-          <AvatarCropDialog
-            open={!!bannerCropSrc}
-            imageSrc={bannerCropSrc ?? ""}
-            onConfirm={handleBannerCropConfirm}
-            onCancel={handleBannerCropCancel}
-            title="Ajustar foto do Meu Painel"
-            aspect={0.8}
-            cropShape="rect"
-            outputWidth={480}
-            outputHeight={600}
-          />
+          <PainelPhotoSection photo={panel} avatar={avatarPreview ?? avatarUrl} name={displayName} />
 
           <div className="space-y-2">
             <Label htmlFor="edit_full_name">Nome</Label>
@@ -540,11 +436,12 @@ export function EditProfileDialog({ open, onOpenChange, onSaved }: EditProfileDi
             </Button>
           </div>
 
-          <DialogFooter>
+          {/* fica sempre à vista: o diálogo é comprido e sem salvar nada muda */}
+          <DialogFooter className="sticky -bottom-6 z-10 -mx-6 -mb-6 gap-2 border-t border-border bg-background px-6 py-4">
             <DialogClose asChild>
               <Button variant="outline" type="button">Cancelar</Button>
             </DialogClose>
-            <Button type="submit" disabled={saving} className="gap-2">
+            <Button type="submit" disabled={saving || panel.cutting} className="gap-2">
               <Save className="h-4 w-4" />
               {saving ? "Salvando..." : "Salvar"}
             </Button>

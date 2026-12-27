@@ -3,6 +3,7 @@ import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
 import { useSession } from "@/hooks/use-session";
+import { useViewedUser } from "@/features/meu-painel/view-as";
 import { isFilled } from "@/features/plano-mes/lib/month-plan";
 import type { AgencyData, ContractData } from "../lib/contract";
 import {
@@ -137,10 +138,11 @@ export const useSetAssignee = () =>
 
 /** Etapas em aberto que estão no nome da pessoa, para Minhas tarefas. */
 export function useMyOnboardingSteps() {
-  const { user } = useSession();
+  // no Meu Painel, um admin pode estar vendo as etapas de outra pessoa
+  const { userId } = useViewedUser();
   const { onboardings } = useOnboardings();
   return onboardings
-    .flatMap((o) => o.trail.steps.filter((s) => !s.done && s.assignee_id === user?.id && s.dueOn).map((step) => ({ step, onboarding: o })))
+    .flatMap((o) => o.trail.steps.filter((s) => !s.done && s.assignee_id === userId && s.dueOn).map((step) => ({ step, onboarding: o })))
     .sort((a, b) => a.step.dueOn!.localeCompare(b.step.dueOn!));
 }
 

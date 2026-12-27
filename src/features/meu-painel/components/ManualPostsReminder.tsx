@@ -10,6 +10,7 @@ import { useCalendarPublicationById, useTaskAttachmentsMap } from "@/features/ca
 import { PublicationPreviewPanel } from "@/features/calendario/components/PublicationPreviewPanel";
 import { lateLabel } from "@/features/calendario/lib/manual-post";
 import { useMyManualPosts, type MyManualPost } from "../hooks/use-my-manual-posts";
+import { useViewedUser } from "../view-as";
 
 interface Props {
   onOpenTask: (taskId: string) => void;
@@ -48,6 +49,7 @@ async function copyCaption(post: MyManualPost) {
  */
 export function ManualPostsReminder({ onOpenTask }: Props) {
   const qc = useQueryClient();
+  const { viewing } = useViewedUser();
   const postsQ = useMyManualPosts();
   const posts = postsQ.data ?? [];
   const [openId, setOpenId] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function ManualPostsReminder({ onOpenTask }: Props) {
           <div
             key={p.id}
             className={cn(
-              "flex items-center gap-2 rounded-xl border px-2 py-1.5",
+              "flex flex-wrap items-center justify-end gap-2 rounded-xl border px-2 py-1.5",
               late ? "border-destructive/40 bg-destructive/[0.06]" : "border-pink-500/35 bg-pink-500/[0.06]",
             )}
           >
@@ -77,7 +79,7 @@ export function ManualPostsReminder({ onOpenTask }: Props) {
                 <Film className="absolute inset-0 m-auto h-3.5 w-3.5 text-pink-400" />
               )}
             </span>
-            <span className="min-w-0 flex-1 truncate text-xs">
+            <span className="min-w-[60%] flex-1 truncate text-xs">
               <span className={cn("font-semibold", late ? "text-destructive" : "text-pink-400")}>Postar à mão</span>
               <span className="text-muted-foreground"> · </span>
               <span className="font-semibold">{p.clientName}</span>
@@ -99,7 +101,7 @@ export function ManualPostsReminder({ onOpenTask }: Props) {
                 <Copy className="h-3.5 w-3.5" />
               </Button>
             )}
-            <Button type="button" size="sm" className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => setOpenId(p.id)} title="Abre a publicação para confirmar que já foi postado">
+            <Button type="button" size="sm" disabled={!!viewing} className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => setOpenId(p.id)} title="Abre a publicação para confirmar que já foi postado">
               <Check className="h-3.5 w-3.5" /> Marcar postado
             </Button>
           </div>

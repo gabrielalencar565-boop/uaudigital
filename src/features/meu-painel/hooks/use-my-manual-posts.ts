@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { addDays, format } from "date-fns";
 
 import { supabase } from "@/integrations/supabase/client";
-import { useSession } from "@/hooks/use-session";
+import { useViewedUser } from "@/features/meu-painel/view-as";
 import { useMyProfile } from "@/hooks/use-my-profile";
 import { DEFAULT_STAGE_ROLES } from "@/lib/role-stage-mapping";
 import { lateDays } from "@/features/calendario/lib/manual-post";
@@ -39,14 +39,14 @@ export interface MyManualPost {
  * (e menos os em que está ausente). Alimenta o lembrete em Minhas tarefas.
  */
 export function useMyManualPosts() {
-  const { user } = useSession();
+  const { userId, viewing } = useViewedUser();
   const profileQ = useMyProfile();
-  const isPoster = (profileQ.data?.role_titles ?? []).includes(POSTER_ROLE);
+  const isPoster = (viewing?.cargos ?? profileQ.data?.role_titles ?? []).includes(POSTER_ROLE);
   const todayKey = format(new Date(), "yyyy-MM-dd");
 
   return useQuery({
-    enabled: !!user?.id && !profileQ.isLoading,
-    queryKey: ["my_manual_posts", user?.id, todayKey, isPoster],
+    enabled: !!userId && !profileQ.isLoading,
+    queryKey: ["my_manual_posts", userId, todayKey, isPoster],
     staleTime: 60 * 1000,
     refetchInterval: 5 * 60 * 1000,
     queryFn: async (): Promise<MyManualPost[]> => {
@@ -56,19 +56,19 @@ export function useMyManualPosts() {
         .select("client_id, absent_user_id, substitute_user_id")
         .lte("start_date", todayKey)
         .gte("end_date", todayKey)
-        .or(`absent_user_id.eq.${user!.id},substitute_user_id.eq.${user!.id}`);
+        .or(`absent_user_id.eq.${userId!},substitute_user_id.eq.${userId!}`);
       if (subErr) throw subErr;
       type Sub = { client_id: string; absent_user_id: string; substitute_user_id: string };
       const covering = new Map<string, string>(); // client → quem estou cobrindo
       const away = new Set<string>();
       for (const s of (subs ?? []) as Sub[]) {
-        if (s.substitute_user_id === user!.id) covering.set(s.client_id, s.absent_user_id);
+        if (s.substitute_user_id === userId!) covering.set(s.client_id, s.absent_user_id);
         else away.add(s.client_id);
       }
 
       let squadClients: string[] = [];
       if (isPoster) {
-        const { data: mySquads, error: sqErr } = await sb.from("squad_members").select("squad_id").eq("user_id", user!.id);
+        const { data: mySquads, error: sqErr } = await sb.from("squad_members").select("squad_id").eq("user_id", userId!);
         if (sqErr) throw sqErr;
         const squadIds = [...new Set(((mySquads ?? []) as { squad_id: string }[]).map((s) => s.squad_id))];
         if (squadIds.length > 0) {

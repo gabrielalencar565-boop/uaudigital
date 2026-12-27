@@ -6,18 +6,16 @@ import { cn } from "@/lib/utils";
 import confetti from "canvas-confetti";
 
 import { Card, CardContent } from "@/components/ui/card";
-import { UserAvatar } from "@/components/avatar/UserAvatar";
 
 import { useClients, useSetTaskStatus, useTasks, useTeamMembers } from "@/features/data/queries";
 import { STAGES } from "@/lib/uau";
 import { useSession } from "@/hooks/use-session";
+import { useViewedUser, ViewAsContext } from "@/features/meu-painel/view-as";
 import { useRole } from "@/hooks/use-role";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { MeuPainelTasksGroupedCard, type MeuPainelTaskVM } from "@/features/meu-painel/components/MeuPainelTasksGroupedCard";
 import { useMyMonthlyPerformanceRank } from "@/features/meu-painel/hooks/use-my-monthly-performance-rank";
-import { MeuPainelPerformanceRankCard } from "@/features/meu-painel/components/MeuPainelPerformanceRankCard";
-import { MeuPainelMagicNumberCard } from "@/features/meu-painel/components/MeuPainelMagicNumberCard";
 import { useNow } from "@/hooks/use-now";
 import { NotesWidget } from "@/features/meu-painel/components/NotesWidget";
 import { TodayInstagramLoopWidget } from "@/features/meu-painel/components/TodayInstagramLoopWidget";
@@ -34,6 +32,7 @@ import { DayQuickView } from "@/features/meu-painel/components/DayQuickView";
 import { BottleneckWidget } from "@/features/meu-painel/components/BottleneckWidget";
 import { MetricSparkCard } from "@/features/meu-painel/components/MetricSparkCard";
 import { MetricTaskListSheet } from "@/features/meu-painel/components/MetricTaskListSheet";
+import { PainelTopBanner } from "@/features/meu-painel/components/PainelTopBanner";
 import { LateAppealDialog } from "@/features/tasks/LateAppealDialog";
 import { isTaskLate } from "@/features/tasks/is-task-late";
 
@@ -126,8 +125,8 @@ const motivationalLines = [
 
 const WIDTH_GROUP_SIZE: Record<BlockWidth, number> = { full: 1, half: 2, third: 3 };
 const ROW_GRID_CLASS: Record<number, string> = {
-  2: "grid grid-cols-1 items-stretch gap-4 md:grid-cols-2",
-  3: "grid grid-cols-1 items-stretch gap-4 md:grid-cols-3",
+  2: "grid grid-cols-1 items-stretch gap-4 lg:grid-cols-2",
+  3: "grid grid-cols-1 items-stretch gap-4 xl:grid-cols-3",
 };
 
 // Agrupa em linhas quaisquer blocos CONSECUTIVOS com a MESMA largura definida (metade,
@@ -161,6 +160,31 @@ function computeRows(order: DashboardBlockKey[], widths: Record<DashboardBlockKe
 export function MeuPainelPanel() {
   const { user } = useSession();
   const { isAdmin } = useRole(user?.id);
+  const members = useTeamMembers().data;
+  // ?como=<id> abre já olhando outra pessoa; só vale para admin
+  const [viewAsId, setViewAsId] = useState(() => new URLSearchParams(window.location.search).get("como"));
+  const viewAs = useMemo(() => {
+    const others = isAdmin ? (members ?? []).filter((m) => m.user_id !== user?.id) : [];
+    const member = others.find((m) => m.user_id === viewAsId);
+    return {
+      viewing: member ? { id: member.user_id, name: member.display_name, cargos: member.role_titles ?? [], avatarUrl: member.avatar_url } : null,
+      people: others.map((m) => ({ id: m.user_id, name: m.display_name })),
+      setViewAsId,
+    };
+  }, [isAdmin, members, user?.id, viewAsId]);
+
+  return (
+    <ViewAsContext.Provider value={viewAs}>
+      <PainelContent key={viewAs.viewing?.id ?? "eu"} />
+    </ViewAsContext.Provider>
+  );
+}
+
+function PainelContent() {
+  const { user } = useSession();
+  const { isAdmin } = useRole(user?.id);
+  // leituras usam a pessoa escolhida; gravações continuam presas a quem está logado e são bloqueadas no modo "Ver como"
+  const { userId: viewedId, viewing } = useViewedUser();
 
   const [selectedPmTaskId, setSelectedPmTaskId] = useState<string | null>(null);
   const [confettiFired, setConfettiFired] = useState(false);
@@ -174,15 +198,15 @@ export function MeuPainelPanel() {
   const selected = useMemo(() => ({ year: today.getFullYear(), month: today.getMonth() + 1 }), [today]);
   const monthKey = useMemo(() => `${selected.year}-${String(selected.month).padStart(2, "0")}`, [selected.month, selected.year]);
 
-  const perf = useMyMonthlyPerformanceRank({ userId: user?.id, year: selected.year, month: selected.month });
+  const perf = useMyMonthlyPerformanceRank({ userId: viewedId, year: selected.year, month: selected.month });
   const myProfileQ = useMyProfile();
 
   const teamMembersQ = useTeamMembers();
   const myTeamMember = useMemo(
-    () => (teamMembersQ.data ?? []).find((member) => member.user_id === user?.id) ?? null,
-    [teamMembersQ.data, user?.id]
+    () => (teamMembersQ.data ?? []).find((member) => member.user_id === viewedId) ?? null,
+    [teamMembersQ.data, viewedId]
   );
-  const tasksQ = useTasks({ month: monthKey, assignedUserId: user?.id });
+  const tasksQ = useTasks({ month: monthKey, assignedUserId: viewedId });
   const clientsQ = useClients();
   const setTaskStatus = useSetTaskStatus();
   const clientsById = useMemo(() => new Map((clientsQ.data ?? []).map((c) => [c.id, c] as const)), [clientsQ.data]);
@@ -197,15 +221,15 @@ export function MeuPainelPanel() {
   const pmTasksForSummaryQ = usePmTasks();
   const monthEndKey = useMemo(() => format(endOfMonth(new Date(selected.year, selected.month - 1, 1)), "yyyy-MM-dd"), [selected]);
   const myMonthPmTasks = useMemo(() => {
-    if (!user?.id) return [];
+    if (!viewedId) return [];
     return (pmTasksForSummaryQ.data ?? []).filter((t) =>
-      (t.assignee_id === user.id || (t.watchers ?? []).includes(user.id)) &&
+      (t.assignee_id === viewedId || (t.watchers ?? []).includes(viewedId)) &&
       t.status_global !== "cancelado" &&
       t.status_global !== "pausado" &&
       !(t as any).is_draft &&
       !!t.due_date && t.due_date >= `${monthKey}-01` && t.due_date <= monthEndKey
     );
-  }, [pmTasksForSummaryQ.data, user?.id, monthKey, monthEndKey]);
+  }, [pmTasksForSummaryQ.data, viewedId, monthKey, monthEndKey]);
 
   // ── Mês selecionado no widget "Por tipo de entrega" (independente do mês do painel) ──
   const [breakdownMonth, setBreakdownMonth] = useState(() => new Date());
@@ -220,9 +244,9 @@ export function MeuPainelPanel() {
   const todayDow = getDay(today);
 
   const myCleaningTasks = useMemo(() => {
-    if (!user) return [];
-    return (cleaningSchedulesQ.data ?? []).filter((s) => s.day_of_week === todayDow && s.user_id === user.id);
-  }, [cleaningSchedulesQ.data, todayDow, user]);
+    if (!viewedId) return [];
+    return (cleaningSchedulesQ.data ?? []).filter((s) => s.day_of_week === todayDow && s.user_id === viewedId);
+  }, [cleaningSchedulesQ.data, todayDow, viewedId]);
 
   const cleaningCategoryById = useMemo(() => new Map((cleaningCategoriesQ.data ?? []).map((c) => [c.id, c])), [cleaningCategoriesQ.data]);
   const completedScheduleIds = useMemo(() => new Set((cleaningCompletionsQ.data ?? []).map((c) => c.schedule_id)), [cleaningCompletionsQ.data]);
@@ -290,10 +314,10 @@ export function MeuPainelPanel() {
     return { year: py, month: pm };
   }, [selected]);
   const prevMonthKey = useMemo(() => `${prevMonth.year}-${String(prevMonth.month).padStart(2, "0")}`, [prevMonth]);
-  const prevTasksQ = useTasks({ month: prevMonthKey, assignedUserId: user?.id });
+  const prevTasksQ = useTasks({ month: prevMonthKey, assignedUserId: viewedId });
 
   // ── Previous month rank ──
-  const prevPerf = useMyMonthlyPerformanceRank({ userId: user?.id, year: prevMonth.year, month: prevMonth.month });
+  const prevPerf = useMyMonthlyPerformanceRank({ userId: viewedId, year: prevMonth.year, month: prevMonth.month });
 
   // ── Team avg score ──
   const teamPerfQ = useQuery({
@@ -309,15 +333,15 @@ export function MeuPainelPanel() {
 
   // ── Qualitative scores for SmartFeedback ──
   const myQualitativeQ = useQuery({
-    enabled: !!user?.id,
-    queryKey: ["my_qualitative_scores", selected.year, selected.month, user?.id],
+    enabled: !!viewedId,
+    queryKey: ["my_qualitative_scores", selected.year, selected.month, viewedId],
     queryFn: async () => {
       const { data } = await supabase
         .from("performance_scores")
         .select("padrao_qualidade_uau, comprometimento, ambiente_organizado, aprendizado_continuo")
         .eq("year", selected.year)
         .eq("month", selected.month)
-        .eq("user_id", user!.id)
+        .eq("user_id", viewedId!)
         .maybeSingle();
       return data ?? null;
     },
@@ -326,15 +350,15 @@ export function MeuPainelPanel() {
 
   // ── Previous month qualitative scores ──
   const prevQualitativeQ = useQuery({
-    enabled: !!user?.id,
-    queryKey: ["my_qualitative_scores", prevMonth.year, prevMonth.month, user?.id],
+    enabled: !!viewedId,
+    queryKey: ["my_qualitative_scores", prevMonth.year, prevMonth.month, viewedId],
     queryFn: async () => {
       const { data } = await supabase
         .from("performance_scores")
         .select("padrao_qualidade_uau, comprometimento, ambiente_organizado, aprendizado_continuo")
         .eq("year", prevMonth.year)
         .eq("month", prevMonth.month)
-        .eq("user_id", user!.id)
+        .eq("user_id", viewedId!)
         .maybeSingle();
       return data ?? null;
     },
@@ -343,14 +367,14 @@ export function MeuPainelPanel() {
 
   // ── Annual qualitative average ──
   const annualQualitativeQ = useQuery({
-    enabled: !!user?.id,
-    queryKey: ["my_qualitative_annual", selected.year, user?.id],
+    enabled: !!viewedId,
+    queryKey: ["my_qualitative_annual", selected.year, viewedId],
     queryFn: async () => {
       const { data } = await supabase
         .from("performance_scores")
         .select("padrao_qualidade_uau, comprometimento, ambiente_organizado, aprendizado_continuo")
         .eq("year", selected.year)
-        .eq("user_id", user!.id);
+        .eq("user_id", viewedId!);
       if (!data || data.length === 0) return null;
       const count = data.length;
       return {
@@ -371,8 +395,7 @@ export function MeuPainelPanel() {
     }, {} as Record<string, number>);
   }, [myTasks]);
 
-  const myProfile = myProfileQ.data;
-  const bannerPhotoUrl = myProfile?.banner_photo_url;
+  const myProfile = viewing ? { full_name: viewing.name } : myProfileQ.data;
 
   const isBirthday = useMemo(() => {
     if (!myTeamMember?.birth_date) return false;
@@ -401,14 +424,14 @@ export function MeuPainelPanel() {
 
   const headerLine = useMemo(() => {
     if (isBirthday) return "Hoje é o seu dia especial! 🎂 Parabéns de toda a equipe! 🥳";
-    const userSeed = user?.id ?? myProfile?.full_name ?? "anonymous";
+    const userSeed = viewedId ?? myProfile?.full_name ?? "anonymous";
     const seed = hashStringToInt(`${todayKey}:${userSeed}`);
     return motivationalLines[seed % motivationalLines.length] ?? motivationalLines[0];
-  }, [myProfile?.full_name, todayKey, user?.id, isBirthday]);
+  }, [myProfile?.full_name, todayKey, viewedId, isBirthday]);
 
   // ── Task handlers ──
   const onStart = async (taskId: string) => {
-    if (!user) return;
+    if (!user || viewing) return;
     try {
       await setTaskStatus.mutateAsync({ taskId, status: "em_andamento", userId: user.id });
       toast.success("Em andamento! Bora manter o ritmo 🚀");
@@ -418,13 +441,13 @@ export function MeuPainelPanel() {
   const [appealTask, setAppealTask] = useState<{ id: string; title: string; dueDate: string } | null>(null);
 
   const performComplete = async (taskId: string, next: "pendente" | "em_andamento" | "concluido") => {
-    if (!user) return;
+    if (!user || viewing) return;
     await setTaskStatus.mutateAsync({ taskId, status: next, userId: user.id });
     toast.success(next === "concluido" ? "Concluída! ✔" : "Voltou para em andamento");
   };
 
   const onToggleComplete = async (taskId: string, current: "pendente" | "em_andamento" | "concluido") => {
-    if (!user) return;
+    if (!user || viewing) return;
     if (taskId.startsWith("cleaning:")) {
       toggleCleaning.mutate({ scheduleId: taskId.replace("cleaning:", ""), date: todayKey, userId: user.id, isCompleted: current === "concluido" });
       return;
@@ -450,9 +473,6 @@ export function MeuPainelPanel() {
     return { id: t.id, clientName: client?.name ?? "—", stageLabel, stage: t.stage, title: t.title, dueDate: t.due_date, status: t.status, completedAt: t.completed_at ?? null };
   };
 
-  // Linhas do painel: blocos com a mesma largura definida (metade, terço) ficam lado a lado,
-  // o resto ocupa a largura toda.
-  const normalRows = useMemo(() => computeRows(blockOrder, savedWidths), [blockOrder, savedWidths]);
 
   // Consome um pedido de "destacar o botão de personalizar" feito por outra parte do app
   // (ex.: o aviso de novidade no topo) — rola até o botão e acende o contorno em degradê
@@ -495,7 +515,11 @@ export function MeuPainelPanel() {
       case "client_cronograma":
         return <ClientCronogramaWidget />;
       case "notes":
-        return <NotesWidget />;
+        return viewing ? (
+          <div className="rounded-2xl border border-dashed border-border bg-card p-5 text-sm text-muted-foreground">As anotações são privadas: só {viewing.name} vê.</div>
+        ) : (
+          <NotesWidget />
+        );
       case "productivity_breakdown":
         return (
           <CollapsibleWidget title="Sua produtividade" icon={<Activity className="h-4 w-4 text-sidebar" />}>
@@ -556,9 +580,9 @@ export function MeuPainelPanel() {
               )}
             </div>
             {productivityTab === "geral" ? (
-              <ProductivityWidget tasks={myTasks} allMonthTasks={[...myTasks, ...(prevTasksQ.data ?? [])]} todayKey={todayKey} userId={user?.id} />
+              <ProductivityWidget tasks={myTasks} allMonthTasks={[...myTasks, ...(prevTasksQ.data ?? [])]} todayKey={todayKey} userId={viewedId} />
             ) : (
-              <WorkBreakdownWidget allTasks={pmTasksForSummaryQ.data ?? []} month={breakdownMonth} userId={user?.id} />
+              <WorkBreakdownWidget allTasks={pmTasksForSummaryQ.data ?? []} month={breakdownMonth} userId={viewedId} />
             )}
           </CollapsibleWidget>
         );
@@ -567,66 +591,17 @@ export function MeuPainelPanel() {
     }
   };
 
+  // tarefas/concluídas/pendentes/atrasadas já estão no topo
+  const rows = computeRows(blockOrder.filter((k) => k !== "metrics"), savedWidths);
+
   return (
     <div className="space-y-5">
-      {/* ── 1. HEADER + RANK (um único banner com o degradê de ponta a ponta) ── */}
       <div className="opacity-0" style={{ animation: "fadeUp 0.6s ease-out forwards" }}>
-        <div
-          className="relative group overflow-hidden transition-all duration-500 ease-out hover:-translate-y-1.5 hover:scale-[1.004]"
-          style={{ borderRadius: 28, boxShadow: "0 8px 32px -8px hsl(var(--brand-glow-3) / 0.18), 0 0 0 1px hsl(var(--brand-glow-5) / 0.12), inset 0 0 0 1px rgba(255,255,255,0.06)" }}
-          onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.boxShadow = "0 16px 48px -8px hsl(var(--brand-glow-3) / 0.32), 0 0 24px 2px hsl(var(--brand-glow-5) / 0.18), 0 0 0 1px hsl(var(--brand-glow-5) / 0.25), inset 0 0 0 1px rgba(255,255,255,0.10)"; }}
-          onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.boxShadow = "0 8px 32px -8px hsl(var(--brand-glow-3) / 0.18), 0 0 0 1px hsl(var(--brand-glow-5) / 0.12), inset 0 0 0 1px rgba(255,255,255,0.06)"; }}
-        >
-          <div className="absolute -inset-8 opacity-90" style={{ background: "linear-gradient(135deg, hsl(var(--brand-glow-1)) 0%, hsl(var(--brand-glow-2)) 25%, hsl(var(--brand-glow-3)) 50%, hsl(var(--brand-glow-4)) 75%, hsl(var(--brand-glow-1)) 100%)", backgroundSize: "300% 300%", animation: "gradientFlow 14s ease-in-out infinite" }} />
-          <div className="absolute -inset-12 opacity-60" style={{ background: "radial-gradient(ellipse 70% 60% at 25% 35%, hsl(var(--brand-glow-5)) 0%, transparent 70%), radial-gradient(ellipse 55% 65% at 75% 65%, hsl(var(--brand-glow-4)) 0%, transparent 65%)", animation: "parallaxLayer2 12s ease-in-out infinite" }} />
-          <div className="absolute -inset-16 opacity-50" style={{ background: "radial-gradient(circle 280px at 20% 70%, hsl(var(--brand-glow-3)) 0%, transparent 60%), radial-gradient(circle 220px at 80% 25%, hsl(var(--brand-glow-2)) 0%, transparent 55%)", filter: "blur(30px)", animation: "parallaxLayer3 9s ease-in-out infinite" }} />
-          <div className="absolute inset-0 opacity-[0.07]" style={{ backgroundImage: "linear-gradient(rgba(255,255,255,0.4) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.4) 1px, transparent 1px)", backgroundSize: "44px 44px", animation: "gridDrift 22s linear infinite" }} />
-          <div className="absolute inset-0 pointer-events-none transition-opacity duration-500 opacity-40 group-hover:opacity-80" style={{ borderRadius: 28, boxShadow: "inset 0 0 0 1.5px hsl(var(--brand-glow-6) / 0.3), 0 0 20px 0 hsl(var(--brand-glow-3) / 0.08)" }} />
-          <div className="absolute -inset-px opacity-0 group-hover:opacity-100 transition-opacity duration-700" style={{ borderRadius: 28, background: "radial-gradient(circle at 50% 0%, hsl(var(--brand-glow-6) / 0.3), transparent 60%)" }} />
-
-          {/* Foto do usuário (cadastrada em Editar perfil) — some inset à esquerda,
-              esmaecendo pro degradê via máscara CSS, sem precisar de recorte manual. */}
-          {bannerPhotoUrl && (
-            <div
-              className="absolute inset-y-0 left-0 z-[1] hidden w-[45%] max-w-[220px] sm:block"
-              style={{
-                WebkitMaskImage: "linear-gradient(to right, black 50%, transparent 92%)",
-                maskImage: "linear-gradient(to right, black 50%, transparent 92%)",
-              }}
-            >
-              <img src={bannerPhotoUrl} alt="" aria-hidden="true" className="h-full w-full object-cover object-top" />
-            </div>
-          )}
-
-          <div className={cn("relative z-10 flex flex-col gap-3 p-5 sm:p-6 md:flex-row md:items-center md:gap-4", bannerPhotoUrl && "sm:pl-48 md:pl-56")}>
-            <div className="flex min-w-0 flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-6">
-              <div className="flex min-w-0 items-center gap-3">
-                <div className={cn("relative shrink-0", bannerPhotoUrl && "sm:hidden")}>
-                  <div className="absolute -inset-[3px] rounded-full" style={{ background: "linear-gradient(135deg, hsl(var(--brand-glow-6)), hsl(var(--brand-glow-7)), hsl(var(--brand-glow-5)))", opacity: 0.9, animation: "spin 6s linear infinite" }} />
-                  <UserAvatar avatarUrl={myProfile?.avatar_url} name={myProfile?.full_name} className="relative h-16 w-16 ring-2 ring-white/20" fallbackClassName="bg-white/15 text-white font-bold text-base" />
-                </div>
-                <div className="min-w-0">
-                  <h2 className="truncate text-xl font-semibold tracking-tight text-white drop-shadow-sm">{headerGreeting}</h2>
-                  <div className="mt-1 flex flex-wrap items-center gap-2">
-                    <p className="max-w-[300px] break-words whitespace-normal text-sm text-white/70">{headerLine}</p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Pontos mensal + visão geral do Magic Number — encaixados no mesmo banner, na lateral, como chips translúcidos */}
-            <div className="grid grid-cols-2 gap-3 md:flex md:shrink-0 md:items-center md:gap-7">
-              <MeuPainelPerformanceRankCard label="Mensal" rank={perf.rank} total={perf.total} medal={perf.medal} isLoading={perf.isLoading} />
-              <div className="md:w-auto">
-                <MeuPainelMagicNumberCard />
-              </div>
-            </div>
-          </div>
-        </div>
+        <PainelTopBanner greeting={headerGreeting} line={headerLine} summary={summary} onMetric={setMetricSheet} />
       </div>
 
       {/* ── BLOCOS CONFIGURÁVEIS (ordem/visibilidade/largura definidas em "Personalizar página") ── */}
-      {normalRows.map((row, idx) => (
+      {rows.map((row, idx) => (
         <div
           key={row.join("-")}
           className={cn("opacity-0", ROW_GRID_CLASS[row.length])}
@@ -639,35 +614,39 @@ export function MeuPainelPanel() {
       ))}
 
       {/* ── Personalizar meu painel ── */}
-      <div className="flex justify-center overflow-visible pt-1">
-        <div className="relative isolate rounded-full">
-          {/* Contorno em degradê animado — só o "background-position" se move (sem
-              rotate), pra não estourar a caixa do elemento numa forma comprida como
-              essa pílula e criar rolagem horizontal na página. */}
-          <div
-            aria-hidden="true"
-            className={cn(
-              "pointer-events-none absolute -inset-[2px] -z-10 rounded-full transition-opacity duration-700",
-              highlightPersonalize ? "opacity-100" : "opacity-0",
-            )}
-            style={{
-              background: "linear-gradient(90deg, hsl(var(--brand-glow-6)), hsl(var(--brand-glow-7)), hsl(var(--brand-glow-5)), hsl(var(--brand-glow-6)))",
-              backgroundSize: "300% 100%",
-              animation: "gradientFlow 3s ease-in-out infinite",
-            }}
-          />
-          <button
-            ref={personalizeBtnRef}
-            type="button"
-            onClick={() => setPersonalizeOpen(true)}
-            className="relative flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-muted-foreground transition hover:border-foreground/20 hover:text-foreground"
-          >
-            <Settings2 className="h-3.5 w-3.5" />
-            Personalizar meu painel
-          </button>
-        </div>
-      </div>
-      <PersonalizeDashboardDialog open={personalizeOpen} onOpenChange={setPersonalizeOpen} />
+      {!viewing && (
+        <>
+          <div className="flex justify-center overflow-visible pt-1">
+            <div className="relative isolate rounded-full">
+              {/* Contorno em degradê animado — só o "background-position" se move (sem
+                  rotate), pra não estourar a caixa do elemento numa forma comprida como
+                  essa pílula e criar rolagem horizontal na página. */}
+              <div
+                aria-hidden="true"
+                className={cn(
+                  "pointer-events-none absolute -inset-[2px] -z-10 rounded-full transition-opacity duration-700",
+                  highlightPersonalize ? "opacity-100" : "opacity-0",
+                )}
+                style={{
+                  background: "linear-gradient(90deg, hsl(var(--brand-glow-6)), hsl(var(--brand-glow-7)), hsl(var(--brand-glow-5)), hsl(var(--brand-glow-6)))",
+                  backgroundSize: "300% 100%",
+                  animation: "gradientFlow 3s ease-in-out infinite",
+                }}
+              />
+              <button
+                ref={personalizeBtnRef}
+                type="button"
+                onClick={() => setPersonalizeOpen(true)}
+                className="relative flex items-center gap-1.5 rounded-full border border-border bg-card px-4 py-2 text-xs font-medium text-muted-foreground transition hover:border-foreground/20 hover:text-foreground"
+              >
+                <Settings2 className="h-3.5 w-3.5" />
+                Personalizar meu painel
+              </button>
+            </div>
+          </div>
+          <PersonalizeDashboardDialog open={personalizeOpen} onOpenChange={setPersonalizeOpen} />
+        </>
+      )}
 
       {/* ── PM Task Dialog ── */}
       <PmTaskDetailDialogWrapper taskId={selectedPmTaskId} onClose={() => setSelectedPmTaskId(null)} isAdmin={isAdmin} />

@@ -32,6 +32,7 @@ import {
   DAYS_PT } from
 "@/features/cleaning/hooks/use-cleaning";
 import { useRealtimeSync } from "@/hooks/use-realtime-sync";
+import { SuccessGallery } from "./SuccessGallery";
 import { usePeriodicStages } from "@/features/gestao/hooks/use-periodic-stages";
 import { TAG_COLORS, isHexColor, stageAbbr as stageAbbrFor } from "@/features/gestao/pm-constants";
 import { PDF_KIND_GRADIENT, pdfKindAbbr, pdfKindFromTypes } from "@/features/gestao/lib/pdf-kind";
@@ -64,9 +65,13 @@ function statusTone(status: string, dueDate: string, todayKey: string) {
   if (dueDate < todayKey) return "destructive" as const;
   return "warning" as const;
 }
+type DayView = "magic" | "agenda" | "podio" | "galeria";
+const NEXT_VIEW: Record<DayView, DayView> = { magic: "agenda", agenda: "podio", podio: "galeria", galeria: "magic" };
+const VIEW_LABEL: Record<DayView, string> = { magic: "Magic", agenda: "Agenda", podio: "Pódio", galeria: "Galeria" };
+
 export function DayViewPanel() {
   const isMobile = useIsMobile();
-  const [active, setActive] = useState<"magic" | "agenda" | "podio">("magic");
+  const [active, setActive] = useState<DayView>("magic");
   const [autoRotate, setAutoRotate] = useState(true);
   const [isHoveringRotateBtn, setIsHoveringRotateBtn] = useState(false);
   const [rotateInterval, setRotateInterval] = useState(10_000); // 10s padrão
@@ -831,6 +836,8 @@ export function DayViewPanel() {
       queryKey: ["cleaning_completions"]
     }), queryClient.invalidateQueries({
       queryKey: ["cleaning_categories"]
+    }), queryClient.invalidateQueries({
+      queryKey: ["success_gallery"]
     })]);
     setIsRefreshing(false);
     toast.success("Dados atualizados!");
@@ -840,14 +847,14 @@ export function DayViewPanel() {
   useEffect(() => {
     if (!autoRotate) return;
     const interval = setInterval(() => {
-      setActive((v) => v === "magic" ? "agenda" : v === "agenda" ? "podio" : "magic");
+      setActive((v) => NEXT_VIEW[v]);
     }, rotateInterval);
     return () => clearInterval(interval);
   }, [autoRotate, rotateInterval]);
 
   // Parar auto-rotate quando clicar manualmente
   const handleManualTabChange = () => {
-    setActive((v) => v === "magic" ? "agenda" : v === "agenda" ? "podio" : "magic");
+    setActive((v) => NEXT_VIEW[v]);
   };
   // Calcular dias restantes até o prazo final (dia D do mês selecionado)
   const deadlineDate = new Date(selectedYear, selectedMonth - 1, dayFor(selectedYear, selectedMonth));
@@ -1195,7 +1202,7 @@ export function DayViewPanel() {
             {autoRotate ? (isHoveringRotateBtn ? "Pausado" : "Rodando") : (isHoveringRotateBtn ? "Rodando" : "Pausado")}
           </Button>
           <Button variant="outline" size="sm" onClick={handleManualTabChange} className="h-8 sm:h-9 text-xs sm:text-sm">
-            {active === "magic" ? "Agenda" : active === "agenda" ? "Pódio" : "Magic"}
+            {VIEW_LABEL[NEXT_VIEW[active]]}
           </Button>
           <select value={String(rotateInterval)} onChange={(e) => setRotateInterval(Number(e.target.value))} className="h-8 sm:h-9 rounded-md border border-input bg-background px-2 sm:px-3 text-xs sm:text-sm">
             <option value="5000">5s</option>
@@ -1259,7 +1266,7 @@ export function DayViewPanel() {
                 {isCurrentMonth ? "Nenhuma tarefa para hoje 🎉" : "Nenhuma tarefa neste mês"}
               </p>}
            </CardContent>
-         </Card> : (
+         </Card> : active === "galeria" ? <SuccessGallery year={selectedYear} month={selectedMonth} clients={clientsQ.data ?? []} fullscreen={isFullscreen} /> : (
     /* ─── Conclusão de Tarefas ─── */
     <Card className={cn(isFullscreen && "flex flex-col flex-1 min-h-[calc(100vh-140px)]")}>
             <CardHeader>

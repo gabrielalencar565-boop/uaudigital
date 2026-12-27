@@ -3,8 +3,10 @@
 // "crescimento" over time possible).
 //   - action "sync": one client, requires a real user session; the client must be visible to that user (RLS).
 //   - action "connect_url": same, plus the "action_instagram_connect" permission.
-//   - action "run_daily": every active connection, called by pg_cron via pg_net (not scheduled yet).
-//     Authenticated by the shared cron secret header.
+//   - action "run_daily": called once a day by pg_cron via pg_net, one request per active connection
+//     ({ client_id }) so a slow account never takes the others down. Without client_id it walks them
+//     all. Authenticated by the shared cron secret header. With mode "posts" (hourly) it only
+//     refreshes the current month's posts, which is what the success gallery shows.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -211,7 +213,7 @@ async function geocodeCities(cities: Record<string, number>, known: Record<strin
   return geo;
 }
 
-async function syncClient(admin: Admin, clientId: string) {
+async function loadConnection(admin: Admin, clientId: string) {
   const { data: client } = await admin.from("clients").select("id, agency_id").eq("id", clientId).maybeSingle();
   if (!client?.agency_id) throw new Error("cliente não encontrado");
 
@@ -224,10 +226,16 @@ async function syncClient(admin: Admin, clientId: string) {
     throw new Error("cliente sem conexão ativa com o Instagram");
   }
 
-  const igUserId = connection.instagram_business_account_id as string;
-  const token = connection.access_token as string;
-  const host = graphHostForProvider(connection.auth_provider as string);
-  const agencyId = client.agency_id as string;
+  return {
+    igUserId: connection.instagram_business_account_id as string,
+    token: connection.access_token as string,
+    host: graphHostForProvider(connection.auth_provider as string),
+    agencyId: client.agency_id as string,
+  };
+}
+
+async function syncClient(admin: Admin, clientId: string) {
+  const { igUserId, token, host, agencyId } = await loadConnection(admin, clientId);
 
   const now = new Date();
   const today = isoDay(now);
@@ -323,13 +331,29 @@ async function syncClient(admin: Admin, clientId: string) {
     if (audErr) audience.errors.push(`salvar: ${audErr.message}`);
   }
 
-  // Per-post insights.
+  const media = await syncMedia(admin, clientId, { igUserId, token, host, agencyId });
+
+  return {
+    snapshots: rows.size,
+    media,
+    extras: { ...daily.status, follower_count: followerSeriesStatus, audience: audience.errors.length ? audience.errors : "ok" },
+  };
+}
+
+// Per-post insights. With `since` it only refreshes newer posts and never overwrites a saved number
+// with an empty one (that run is hourly, so a passing API error must not blank the gallery).
+async function syncMedia(
+  admin: Admin,
+  clientId: string,
+  { igUserId, token, host, agencyId }: Awaited<ReturnType<typeof loadConnection>>,
+  since?: Date,
+) {
   const mediaList = await graphGet(host, `${igUserId}/media`, token, {
     fields: "id,media_type,media_product_type,timestamp,permalink,like_count,comments_count,caption,thumbnail_url,media_url",
     limit: String(MEDIA_LIMIT),
   });
   // deno-lint-ignore no-explicit-any
-  const medias = (mediaList.data ?? []) as any[];
+  const medias = ((mediaList.data ?? []) as any[]).filter((m) => !since || new Date(m.timestamp) >= since);
 
   const { data: pubs } = await admin
     .from("calendar_publications")
@@ -340,7 +364,8 @@ async function syncClient(admin: Admin, clientId: string) {
   const buildRow = async (m: (typeof medias)[number]) => {
     const base = contentTypeFromMedia(m);
     let metrics: Record<string, number | null> = {};
-    for (const metricSet of ["reach,saved,shares,total_interactions", "reach,total_interactions"]) {
+    // Some media types reject some metrics, so each set drops what the previous one may choke on.
+    for (const metricSet of ["views,reach,saved,shares,total_interactions", "reach,saved,shares,total_interactions", "reach,total_interactions"]) {
       try {
         const ins = await graphGet(host, `${m.id}/insights`, token, { metric: metricSet });
         // deno-lint-ignore no-explicit-any
@@ -364,6 +389,7 @@ async function syncClient(admin: Admin, clientId: string) {
       thumbnail_url: m.thumbnail_url ?? m.media_url ?? null,
       caption: typeof m.caption === "string" ? m.caption.slice(0, 200) : null,
       reach: metrics.reach ?? null,
+      views: metrics.views ?? null,
       likes: m.like_count ?? null,
       comments: m.comments_count ?? null,
       saves: metrics.saved ?? null,
@@ -377,16 +403,18 @@ async function syncClient(admin: Admin, clientId: string) {
   for (let i = 0; i < medias.length; i += MEDIA_CONCURRENCY) {
     mediaRows.push(...(await Promise.all(medias.slice(i, i + MEDIA_CONCURRENCY).map(buildRow))));
   }
-  if (mediaRows.length > 0) {
-    const { error: mediaErr } = await admin.from("instagram_media_insights").upsert(mediaRows, { onConflict: "client_id,ig_media_id" });
+  const toSave = since ? mediaRows.filter((r) => r.views !== null) : mediaRows;
+  if (toSave.length > 0) {
+    const { error: mediaErr } = await admin.from("instagram_media_insights").upsert(toSave, { onConflict: "client_id,ig_media_id" });
     if (mediaErr) throw mediaErr;
   }
+  return toSave.length;
+}
 
-  return {
-    snapshots: rows.size,
-    media: mediaRows.length,
-    extras: { ...daily.status, follower_count: followerSeriesStatus, audience: audience.errors.length ? audience.errors : "ok" },
-  };
+// Midnight of the 1st of the current month in São Paulo (UTC-3, no daylight saving).
+function monthStart() {
+  const local = new Date(Date.now() - 3 * 3600 * 1000);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), 1, 3));
 }
 
 // Same Instagram Login OAuth as instagram-connect's "start_ig_login" (same redirect URI and
@@ -427,11 +455,15 @@ Deno.serve(async (req) => {
     if (action === "run_daily") {
       const { data: validSecret } = await admin.rpc("verify_instagram_cron_secret", { candidate: req.headers.get("X-Cron-Secret") });
       if (!validSecret) return json({ error: "unauthorized" }, 401);
-      const { data: conns } = await admin.from("instagram_connections").select("client_id").eq("status", "active");
+      let query = admin.from("instagram_connections").select("client_id").eq("status", "active");
+      if (body.client_id) query = query.eq("client_id", body.client_id as string);
+      const { data: conns } = await query;
       const results: Record<string, string> = {};
       for (const c of conns ?? []) {
         try {
-          await syncClient(admin, c.client_id as string);
+          const clientId = c.client_id as string;
+          if (body.mode === "posts") await syncMedia(admin, clientId, await loadConnection(admin, clientId), monthStart());
+          else await syncClient(admin, clientId);
           results[c.client_id as string] = "ok";
         } catch (e) {
           results[c.client_id as string] = e instanceof Error ? e.message : String(e);

@@ -9,7 +9,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
-import { useSession } from "@/hooks/use-session";
+import { useViewedUser } from "@/features/meu-painel/view-as";
 import { usePmTasks, useMyChildTasks } from "@/features/gestao/hooks/use-pm-data";
 import { getStageCircleColor, stageAbbr, stageLabel } from "@/features/gestao/pm-constants";
 import { usePeriodicStages } from "@/features/gestao/hooks/use-periodic-stages";
@@ -60,7 +60,7 @@ interface Props {
 const WIDE_LAYOUT_MIN_PX = 600;
 
 export function MyPmTasksWidget({ onOpenTask }: Props) {
-  const { user } = useSession();
+  const { userId: viewedId } = useViewedUser();
   const onboardingSteps = useMyOnboardingSteps();
   const [rootEl, setRootEl] = useState<HTMLDivElement | null>(null);
   const [wide, setWide] = useState(false);
@@ -89,17 +89,17 @@ export function MyPmTasksWidget({ onOpenTask }: Props) {
   // My tasks (assigned to me, including completed and overdue) — computed before the child
   // query below so its own task ids can scope that fetch to just what this widget needs.
   const myTasks = useMemo(() => {
-    if (!user?.id) return [];
+    if (!viewedId) return [];
     return (pmTasksQ.data ?? []).filter(t =>
-      (t.assignee_id === user.id || (t.watchers ?? []).includes(user.id)) &&
+      (t.assignee_id === viewedId || (t.watchers ?? []).includes(viewedId)) &&
       // "pausado" = a revisão que já foi mandada para Alteração: a tarefa segue com quem recebeu a alteração, não fica na lista de quem revisou
       !["cancelado", "pausado"].includes(t.status_global) &&
       !(t as any).is_draft
     );
-  }, [pmTasksQ.data, user?.id]);
+  }, [pmTasksQ.data, viewedId]);
 
   const myTaskIds = useMemo(() => myTasks.map(t => t.id), [myTasks]);
-  const allChildQ = useMyChildTasks(user?.id, myTaskIds);
+  const allChildQ = useMyChildTasks(viewedId, myTaskIds);
 
   // Clients
   const clientsQ = useQuery({
@@ -155,21 +155,21 @@ export function MyPmTasksWidget({ onOpenTask }: Props) {
 
   // Tasks/subtasks in "alteracoes" stage assigned to me
   const alteracoesTasks = useMemo(() => {
-    if (!user?.id) return [];
+    if (!viewedId) return [];
     const allData = pmTasksQ.data ?? [];
     const childData = allChildQ.data ?? [];
     const combined = [...allData, ...childData];
     const rootById = new Map(allData.map((r) => [r.id, r] as const));
     return combined.filter(t =>
       t.stage_current === "alteracoes" &&
-      (t.assignee_id === user.id || (t.watchers ?? []).includes(user.id)) &&
+      (t.assignee_id === viewedId || (t.watchers ?? []).includes(viewedId)) &&
       !["concluido", "cancelado"].includes(t.status_global) &&
       !(t as any).is_draft &&
       // Uma subtarefa só conta como alteração enquanto a tarefa-mãe dela ainda está em alteração: se a mãe já seguiu o fluxo,
       // a subtarefa que ficou para trás com a etapa antiga não pode voltar para Minhas tarefas (era o bug do "volta como alteração").
       (!t.parent_task_id || rootById.get(t.parent_task_id)?.stage_current === "alteracoes")
     );
-  }, [pmTasksQ.data, allChildQ.data, user?.id]);
+  }, [pmTasksQ.data, allChildQ.data, viewedId]);
 
   const alteracoesParents = useMemo(() => alteracoesTasks.filter(t => !t.parent_task_id), [alteracoesTasks]);
   const alteracoesChildren = useMemo(() => {

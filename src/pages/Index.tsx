@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CargoMultiSelect } from "@/components/CargoMultiSelect";
 import { AvatarCropDialog } from "@/features/meu-painel/components/AvatarCropDialog";
+import { onBrandBackground } from "@/features/meu-painel/lib/round-photo";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { parseAppPath, tabPath } from "@/lib/app-routes";
 import type { AdminSubTab } from "@/features/admin/AdminContainer";
@@ -94,6 +95,7 @@ const Index = () => {
   const [avatarBlob, setAvatarBlob] = useState<Blob | null>(null);
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [preparingPhoto, setPreparingPhoto] = useState(false);
   const [popoverOpen, setPopoverOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -213,13 +215,15 @@ const Index = () => {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }, [cropSrc]);
 
-  const handleCropConfirm = useCallback((blob: Blob) => {
-    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+  const handleCropConfirm = useCallback(async (blob: Blob) => {
     if (cropSrc) URL.revokeObjectURL(cropSrc);
-
-    setAvatarPreview(URL.createObjectURL(blob));
-    setAvatarBlob(blob);
     setCropSrc(null);
+    setPreparingPhoto(true);
+    const round = await onBrandBackground(blob);
+    setPreparingPhoto(false);
+    if (avatarPreview) URL.revokeObjectURL(avatarPreview);
+    setAvatarPreview(URL.createObjectURL(round));
+    setAvatarBlob(round);
   }, [avatarPreview, cropSrc]);
 
   const handleCropCancel = useCallback(() => {
@@ -320,7 +324,7 @@ const Index = () => {
               </div>
             </CardContent>
             <CardFooter>
-              <Button type="submit" variant="hero">Entrar no painel</Button>
+              <Button type="submit" variant="hero" disabled={preparingPhoto}>{preparingPhoto ? "Preparando a foto…" : "Entrar no painel"}</Button>
             </CardFooter>
           </form>
         </Card>
