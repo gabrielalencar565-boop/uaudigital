@@ -221,6 +221,37 @@ function saveFile(blob: Blob, name: string) {
   window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
 }
 
+/** O original do Drive ou, para as enviadas do computador, a cópia guardada (`reduced`). */
+async function bestCopy(gallery: Gallery, photo: GalleryPhoto): Promise<{ blob: Blob; reduced: boolean }> {
+  if (photo.drive_file_id && gallery.drive_folder_id) {
+    return { blob: await driveCall({ action: "original", folderId: gallery.drive_folder_id, fileId: photo.drive_file_id }), reduced: false };
+  }
+  const { data, error } = await supabase.storage.from(BUCKET).download(photo.preview_path);
+  if (error) throw error;
+  return { blob: data, reduced: true };
+}
+
+/** Baixa uma foto só, sem zip. */
+export async function downloadPhoto(gallery: Gallery, photo: GalleryPhoto) {
+  const { blob, reduced } = await bestCopy(gallery, photo);
+  saveFile(blob, photo.file_name);
+  return { reduced };
+}
+
+/** A cópia grande, para ver a foto na tela. */
+export function usePhotoPreview(path: string | undefined) {
+  return useQuery({
+    queryKey: ["photo_gallery_preview", path],
+    enabled: !!path,
+    staleTime: 60 * 60 * 1000,
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from(BUCKET).createSignedUrl(path!, 60 * 60 * 6);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+  });
+}
+
 /** Baixa as fotos em zip: o original do Drive ou, para as enviadas do computador, a cópia guardada. */
 export async function downloadPhotos(gallery: Gallery, photos: GalleryPhoto[], onProgress: (done: number) => void) {
   const JSZip = (await import("jszip")).default;
@@ -236,14 +267,9 @@ export async function downloadPhotos(gallery: Gallery, photos: GalleryPhoto[], o
     const worker = async () => {
       for (let photo = queue.shift(); photo; photo = queue.shift()) {
         try {
-          if (photo.drive_file_id && gallery.drive_folder_id) {
-            zip.file(photo.file_name, await driveCall({ action: "original", folderId: gallery.drive_folder_id, fileId: photo.drive_file_id }));
-          } else {
-            const { data, error } = await supabase.storage.from(BUCKET).download(photo.preview_path);
-            if (error) throw error;
-            zip.file(photo.file_name, data);
-            reduced += 1;
-          }
+          const copy = await bestCopy(gallery, photo);
+          zip.file(photo.file_name, copy.blob);
+          if (copy.reduced) reduced += 1;
           added += 1;
         } catch (err) {
           console.error(err);
