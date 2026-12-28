@@ -61,49 +61,46 @@ export function ManualPostsReminder({ onOpenTask }: Props) {
   if (posts.length === 0) return null;
 
   return (
-    <div className="mx-3 mb-2 space-y-1.5">
+    <div className="mx-3 mb-3 space-y-2">
+      <p className="px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Para postar · {posts.length}</p>
       {posts.map((p) => {
         const late = p.daysLate > 0;
         return (
-          <div
-            key={p.id}
-            className={cn(
-              "flex flex-wrap items-center justify-end gap-2 rounded-xl border px-2 py-1.5",
-              late ? "border-destructive/40 bg-destructive/[0.06]" : "border-pink-500/35 bg-pink-500/[0.06]",
-            )}
-          >
-            <span className="relative h-9 w-7 shrink-0 overflow-hidden rounded-md bg-pink-500/15">
-              {p.thumbUrl ? (
-                <img src={toStorageRenderUrl(p.thumbUrl)} alt="" className="h-full w-full object-cover" draggable={false} />
-              ) : (
-                <Film className="absolute inset-0 m-auto h-3.5 w-3.5 text-pink-400" />
+          <div key={p.id} className={cn("space-y-2.5 rounded-2xl border border-l-4 border-border/60 bg-muted/30 p-3", late ? "border-l-destructive" : "border-l-pink-500")}>
+            <div className="flex items-center gap-3">
+              <span className="relative h-12 w-10 shrink-0 overflow-hidden rounded-lg bg-pink-500/15">
+                {p.thumbUrl ? (
+                  <img src={toStorageRenderUrl(p.thumbUrl)} alt="" className="h-full w-full object-cover" draggable={false} />
+                ) : (
+                  <Film className="absolute inset-0 m-auto h-4 w-4 text-pink-400" />
+                )}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{p.clientName}</p>
+                {p.title && <p className="truncate text-xs text-muted-foreground">{p.title}</p>}
+                <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] font-medium">
+                  <span className={late ? "text-destructive" : "text-warning"}>
+                    {late ? lateLabel(p.daysLate) : `Hoje${p.publishTime ? ` · ${p.publishTime.slice(0, 5)}` : ""}`}
+                  </span>
+                  {p.coveringFor && <span className="text-amber-500">· cobrindo {p.coveringFor}</span>}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button type="button" size="sm" disabled={!!viewing} className="h-8 flex-1 gap-1 text-xs" onClick={() => setOpenId(p.id)} title="Abre a publicação para confirmar que já foi postado">
+                <Check className="h-3.5 w-3.5" /> Marcar postado
+              </Button>
+              {p.videoUrl && (
+                <Button type="button" variant="outline" size="icon" className="h-8 w-8 shrink-0" title="Baixar vídeo" aria-label="Baixar vídeo" onClick={() => downloadVideo(p)}>
+                  <Download className="h-3.5 w-3.5" />
+                </Button>
               )}
-            </span>
-            <span className="min-w-[60%] flex-1 truncate text-xs">
-              <span className={cn("font-semibold", late ? "text-destructive" : "text-pink-400")}>Postar à mão</span>
-              <span className="text-muted-foreground"> · </span>
-              <span className="font-semibold">{p.clientName}</span>
-              {p.title && <span className="text-muted-foreground"> · {p.title}</span>}
-            </span>
-            {p.coveringFor && (
-              <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-medium text-amber-500">cobrindo {p.coveringFor}</span>
-            )}
-            <span className={cn("shrink-0 text-[11px] font-medium", late ? "text-destructive" : "text-warning")}>
-              {late ? lateLabel(p.daysLate) : `Hoje${p.publishTime ? ` · ${p.publishTime.slice(0, 5)}` : ""}`}
-            </span>
-            {p.videoUrl && (
-              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" title="Baixar vídeo" aria-label="Baixar vídeo" onClick={() => downloadVideo(p)}>
-                <Download className="h-3.5 w-3.5" />
-              </Button>
-            )}
-            {p.caption?.trim() && (
-              <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" title="Copiar legenda" aria-label="Copiar legenda" onClick={() => copyCaption(p)}>
-                <Copy className="h-3.5 w-3.5" />
-              </Button>
-            )}
-            <Button type="button" size="sm" disabled={!!viewing} className="h-7 shrink-0 gap-1 px-2 text-xs" onClick={() => setOpenId(p.id)} title="Abre a publicação para confirmar que já foi postado">
-              <Check className="h-3.5 w-3.5" /> Marcar postado
-            </Button>
+              {p.caption?.trim() && (
+                <Button type="button" variant="outline" size="icon" className="h-8 w-8 shrink-0" title="Copiar legenda" aria-label="Copiar legenda" onClick={() => copyCaption(p)}>
+                  <Copy className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
           </div>
         );
       })}

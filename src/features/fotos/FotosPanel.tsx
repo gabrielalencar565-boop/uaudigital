@@ -17,6 +17,7 @@ import {
   addPhoto, downloadDrivePhoto, listDriveFolder, saveDriveFolder, useCreateGallery, useDriveStatus,
   useGalleries, useGalleryActions, useGalleryPhotos, hasWatermark, restampPhoto, downloadPhotos, type Gallery, type GalleryFields,
 } from "./use-photo-galleries";
+import { PhotoViewer } from "./PhotoViewer";
 
 const galleryLink = (token: string) => `${window.location.origin}/galeria/${token}`;
 const copy = (text: string, done: string) =>
@@ -130,6 +131,7 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
   const [onlyChosen, setOnlyChosen] = useState(!!gallery.submitted_at);
   const [downloaded, setDownloaded] = useState<number | null>(null);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [viewingId, setViewingId] = useState<string | null>(null);
 
   const list = useMemo(() => photos.data ?? [], [photos.data]);
   const chosen = useMemo(() => list.filter((p) => p.selected), [list]);
@@ -335,9 +337,11 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
       <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5 xl:grid-cols-7">
         {shown.map((p) => (
           <div key={p.id} className={cn("group relative aspect-[3/4] overflow-hidden rounded-lg bg-muted", p.selected && "ring-2 ring-primary")}>
-            <img src={p.thumbUrl} alt={p.file_name} loading="lazy" className="h-full w-full object-cover" />
-            {p.selected && <span className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground"><Heart className="h-3 w-3 fill-current" /></span>}
-            <span className="absolute inset-x-0 bottom-0 truncate bg-black/55 px-1.5 py-0.5 text-[10px] text-white">{p.file_name}</span>
+            <button type="button" aria-label={`Abrir ${p.file_name}`} onClick={() => setViewingId(p.id)} className="block h-full w-full cursor-pointer">
+              <img src={p.thumbUrl} alt={p.file_name} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.09] motion-reduce:transition-none" />
+            </button>
+            {p.selected && <span className="pointer-events-none absolute right-1 top-1 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground"><Heart className="h-3 w-3 fill-current" /></span>}
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/55 px-1.5 py-0.5 text-[10px] text-white">{p.file_name}</span>
             <button type="button" aria-label={`Remover ${p.file_name}`} onClick={() => run(() => actions.removePhoto(p), "Foto removida")}
               className="absolute left-1 top-1 grid h-6 w-6 place-items-center rounded-md bg-black/55 text-white opacity-0 transition focus:opacity-100 group-hover:opacity-100">
               <Trash2 className="h-3 w-3" />
@@ -345,6 +349,8 @@ function GalleryDetail({ gallery, onBack }: { gallery: Gallery; onBack: () => vo
           </div>
         ))}
       </div>
+
+      <PhotoViewer gallery={gallery} photos={shown} openId={viewingId} onOpen={setViewingId} />
     </div>
   );
 }

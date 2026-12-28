@@ -2,47 +2,26 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { format } from "date-fns";
 import { ptBR } from "date-fns/locale";
-import { AlertTriangle, CalendarDays, CalendarOff, CalendarX2, Camera, Clapperboard, Clock, FileSignature, Instagram, ListTodo, Palette, RotateCcw, Send, Target, Users, type LucideIcon } from "lucide-react";
+import { AlertTriangle, CalendarDays, CalendarOff, CalendarX2, Camera, ChevronRight, Clapperboard, Clock, FileSignature, Instagram, ListTodo, Palette, RotateCcw, Send, Target, Users, type LucideIcon } from "lucide-react";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 
-import type { Notice, NoticeIcon, NoticeLevel, Sector } from "./notices";
+import type { Notice, NoticeIcon, NoticeLevel } from "./notices";
 import { useNotices } from "./use-notices";
 
 const ROTATE_MS = 6000;
 
-const LEVEL: Record<NoticeLevel, { label: string; box: string; tag: string; icon: string; hex: string; ink: string }> = {
-  grave: { label: "Grave", box: "border-red-500/30 bg-red-500/10", tag: "bg-red-500/15 text-red-600 dark:text-red-300", icon: "bg-red-400 text-red-950", hex: "#f87171", ink: "text-red-600 dark:text-red-300" },
-  atrasado: { label: "Atrasado", box: "border-orange-500/30 bg-orange-500/10", tag: "bg-orange-500/15 text-orange-700 dark:text-orange-300", icon: "bg-orange-400 text-orange-950", hex: "#fb923c", ink: "text-orange-700 dark:text-orange-300" },
-  atencao: { label: "Atenção", box: "border-amber-500/30 bg-amber-500/10", tag: "bg-amber-500/15 text-amber-700 dark:text-amber-300", icon: "bg-amber-300 text-amber-950", hex: "#fcd34d", ink: "text-amber-700 dark:text-amber-300" },
+const LEVEL: Record<NoticeLevel, { label: string; icon: string; hex: string; ink: string }> = {
+  grave: { label: "Grave", icon: "bg-red-400 text-red-950", hex: "#f87171", ink: "text-red-600 dark:text-red-300" },
+  atrasado: { label: "Atrasado", icon: "bg-orange-400 text-orange-950", hex: "#fb923c", ink: "text-orange-700 dark:text-orange-300" },
+  atencao: { label: "Atenção", icon: "bg-amber-300 text-amber-950", hex: "#fcd34d", ink: "text-amber-700 dark:text-amber-300" },
 };
 
 const ICON: Record<NoticeIcon, LucideIcon> = {
   planejamento: CalendarDays, aprovacao: Clock, falha: AlertTriangle, buraco: CalendarX2, agendar: Send, captacao: Camera, edicao: Clapperboard, design: Palette,
   magic: Target, tarefa: ListTodo, ajuste: RotateCcw, pessoa: Users, instagram: Instagram, contrato: FileSignature, feriado: CalendarOff,
 };
-
-const SECTOR: Record<Sector, string> = { social: "Social media", video: "Vídeo", design: "Design", gestao: "Gestão", geral: "Para todos" };
-
-function Row({ notice }: { notice: Notice }) {
-  const level = LEVEL[notice.level];
-  const Icon = ICON[notice.icon];
-  return (
-    <div className="flex min-w-0 items-start gap-2.5 text-left">
-      <span className={cn("grid h-7 w-7 shrink-0 place-items-center rounded-[9px]", level.icon, notice.level === "grave" && "motion-safe:animate-pulse")}>
-        <Icon className="h-4 w-4" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center justify-between gap-2">
-          <span className="min-w-0 text-xs font-semibold leading-snug">{notice.title}</span>
-          <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold", level.tag)}>{level.label}</span>
-        </span>
-        <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">{notice.message}</span>
-      </span>
-    </div>
-  );
-}
 
 // o que o botão do cartão abre, conforme a rota do aviso
 const ACTION: Record<string, string> = { "/calendario-editorial": "Abrir calendário", "/pauta": "Ver tarefas", "/magic-number": "Ver Magic Number", "/onboarding-clientes": "Ver contrato" };
@@ -57,6 +36,42 @@ function Thumb({ name, logo, className }: { name: string; logo: string | null | 
     <span title={name} className={cn("grid shrink-0 place-items-center overflow-hidden rounded-full border-2 border-card bg-muted text-[10px] font-semibold", className)}>
       {logo ? <img src={logo} alt="" className="h-full w-full object-cover" /> : initials(name)}
     </span>
+  );
+}
+
+/** Linha da lista completa: um traço na cor da gravidade, o assunto e os clientes envolvidos. */
+function Row({ notice, logos, onOpen }: { notice: Notice; logos: Map<string, string | null>; onOpen?: () => void }) {
+  const level = LEVEL[notice.level];
+  const who = notice.who ?? [];
+  const Tag = onOpen ? "button" : "div";
+  return (
+    <li className="border-b border-border/60 last:border-b-0">
+      <Tag type={onOpen ? "button" : undefined} onClick={onOpen} className={cn("flex w-full gap-3 py-3 text-left", onOpen && "rounded-lg transition hover:bg-muted/40")}>
+        <span aria-hidden className="w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: level.hex }} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold leading-snug">
+            <span className="sr-only">{level.label}: </span>
+            {notice.title}
+          </span>
+          <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">{notice.message}</span>
+          {notice.previews?.map((p) => (
+            <span key={`${p.who}-${p.post}`} className="mt-2 block rounded-xl rounded-bl-[4px] bg-muted px-3 py-2 text-xs">
+              <span className="block truncate text-[10px] text-muted-foreground">{p.who} · {p.post}</span>
+              <span className="block whitespace-pre-wrap">“{p.text}”</span>
+            </span>
+          ))}
+        </span>
+        {!notice.previews && who.length > 1 && (
+          <span aria-hidden className="flex shrink-0 -space-x-2 self-center">
+            {who.slice(0, 3).map((name) => (
+              <Thumb key={name} name={name} logo={logos.get(name)} className="h-7 w-7" />
+            ))}
+            {who.length > 3 && <span className="grid h-7 w-7 place-items-center rounded-full border-2 border-card bg-muted text-[10px] font-semibold">+{who.length - 3}</span>}
+          </span>
+        )}
+        {onOpen && <ChevronRight className="h-4 w-4 shrink-0 self-center text-muted-foreground" aria-hidden />}
+      </Tag>
+    </li>
   );
 }
 
@@ -155,28 +170,9 @@ export function NoticeCard() {
             <DialogTitle>Seus avisos</DialogTitle>
             <DialogDescription>{resting || "Do mais grave ao mais leve."}</DialogDescription>
           </DialogHeader>
-          <ul className="space-y-2.5">
+          <ul className="min-w-0">
             {notices.map((n) => (
-              <li key={n.id} className={cn("rounded-2xl border p-3", LEVEL[n.level].box)}>
-                <p className="mb-1.5 text-[10px] font-medium text-muted-foreground">{SECTOR[n.sector]}</p>
-                <Row notice={n} />
-                {n.previews?.map((p) => (
-                  <p key={`${p.who}-${p.post}`} className="mt-1.5 whitespace-pre-wrap pl-[38px] text-[11px]">
-                    <span className="block text-muted-foreground">{p.who} · {p.post}</span>
-                    “{p.text}”
-                  </p>
-                ))}
-                {!n.previews && !!n.details?.length && (
-                  <ul className="mt-1.5 space-y-0.5 pl-[38px] text-[11px] text-muted-foreground">
-                    {n.details.map((d) => <li key={d}>{d}</li>)}
-                  </ul>
-                )}
-                {n.to && (
-                  <button type="button" onClick={() => { setOpen(false); navigate(n.to!); }} className="mt-1.5 pl-[38px] text-[11px] font-semibold hover:underline">
-                    Abrir ›
-                  </button>
-                )}
-              </li>
+              <Row key={n.id} notice={n} logos={logos} onOpen={n.to ? () => { setOpen(false); navigate(n.to!); } : undefined} />
             ))}
           </ul>
         </DialogContent>
